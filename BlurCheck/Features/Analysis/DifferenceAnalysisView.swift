@@ -115,6 +115,7 @@ struct DifferenceAnalysisView: View {
             SelectionSettingsView(selections: $selections, newRegionMode: $newRegionMode, selectedID: $selectedID)
         }
         .sheet(isPresented: $showEffectSettings) { EffectAnalysisSettingsView() }
+        .onChange(of: analysisPreferences.enableJointInference) { _, _ in model.invalidate() }
         .onChange(of: analysisPreferences.enabledEffects) { _, _ in model.invalidate() }
         .onChange(of: model.effectResults.count) { _, count in
             if count > 0 { showResults = true }
@@ -143,6 +144,7 @@ struct DifferenceAnalysisView: View {
     private func analyzeEffects() {
         let policy = analysisPreferences.smallDifferencePolicy
         let enabledEffects = analysisPreferences.enabledEffects
+        let joint = analysisPreferences.enableJointInference
         Task {
             // Whole manual regions do not require an automatic localization step.
             if selections.isEmpty && (model.result == nil || model.result?.smallDifferencePolicy != policy) {
@@ -150,7 +152,7 @@ struct DifferenceAnalysisView: View {
                 guard model.result != nil else { return }
             }
             guard !Task.isCancelled else { return }
-            await model.analyzeEffects(original: original, processed: processed, selections: selections, smallDifferencePolicy: policy, enabledEffects: enabledEffects)
+            await model.analyzeEffects(original: original, processed: processed, selections: selections, smallDifferencePolicy: policy, enabledEffects: enabledEffects, enableJointInference: joint)
         }
     }
 

@@ -5,6 +5,9 @@ struct ReconstructionPreview: View {
     let actual: ImportedImage
     let result: ReconstructionResult?
     let mode: Int
+    @State private var saving = false
+    @State private var saveMessage: String?
+    @State private var showSaveMessage = false
     @State private var residualMethod = ResidualMethod.rgbaMAE
 
     var body: some View {
@@ -14,6 +17,15 @@ struct ReconstructionPreview: View {
                 if mode == 3 {
                     ResidualMapView(original: original.normalizedImage, actual: actual.normalizedImage, result: result, method: $residualMethod)
                         .id(ObjectIdentifier(result.image))
+                } else if mode == 2 {
+                    Image(decorative: result.image, scale: 1).resizable().scaledToFit()
+                        .accessibilityLabel("重建图，长按可保存到相册")
+                        .contextMenu {
+                            Button("保存重建图到相册", systemImage: "square.and.arrow.down") { saveImage(result.image) }
+                                .disabled(saving)
+                        }
+                        .accessibilityAction(named: "保存重建图到相册") { saveImage(result.image) }
+                    if saving { ProgressView("正在保存重建图…") }
                 } else {
                     Image(decorative: image(result), scale: 1).resizable().scaledToFit().accessibilityLabel(title)
                 }
@@ -35,6 +47,22 @@ struct ReconstructionPreview: View {
                         description: Text("进入页面或修改方案后会自动生成；若已取消，可修改方案以重新生成。"))
                 }
             }
+        }
+        .alert("保存重建图", isPresented: $showSaveMessage) {
+            Button("好", role: .cancel) { }
+        } message: { Text(saveMessage ?? "") }
+    }
+
+    private func saveImage(_ image: CGImage) {
+        guard !saving else { return }
+        saving = true
+        Task { @MainActor in
+            defer { saving = false }
+            do {
+                try await ReconstructionPhotoSaver.save(image)
+                saveMessage = "重建图已保存到相册。"
+            } catch { saveMessage = error.localizedDescription }
+            showSaveMessage = true
         }
     }
 

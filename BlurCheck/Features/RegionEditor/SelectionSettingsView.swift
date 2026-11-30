@@ -57,6 +57,11 @@ struct EffectAnalysisSettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section("叠加分析") {
+                    Toggle("多层联合推断", isOn: $preferences.enableJointInference)
+                    Text("开启后搜索多个图层及同层多效果组合；关闭后仅评价单效果候选。关闭通常更快，但无法确认叠加处理。手动重建不受此开关限制。")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 Section("待分析效果") {
                     ForEach(EffectKind.allCases, id: \.self) { kind in
                         Toggle(kind.title, isOn: Binding(get: { preferences.enabledEffects.contains(kind) }, set: { enabled in

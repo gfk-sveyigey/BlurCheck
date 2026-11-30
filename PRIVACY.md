@@ -11,3 +11,5 @@ BlurCheck 在本机分析用户选择的 Original / Processed。App 不调用外
 iOS 自身可能维护 PhotosPicker 临时文件、系统日志、崩溃诊断及 App 切换器快照；App 无法把“不写自有缓存”宣称为系统零残留。当前没有快照遮挡功能，处理敏感图片时需考虑这一限制。
 
 `PrivacyInfo.xcprivacy` 声明无跟踪、无收集数据及当前无 Required Reason API 条目。新增 SDK、磁盘/设备 API 或导出功能时必须重新检查声明。仓库没有第三方运行时依赖。GitHub Actions 仅处理仓库代码和合成 fixture，不上传真实用户图片；工件仅 IPA。
+
+用户可在重建图长按菜单中主动保存图片到系统照片图库。仅在保存时请求照片“仅添加”权限，不读取图库；保存的重建图片由系统 Photos 持久保管，清空 App 会话不会删除已经保存的照片。该功能不上传图片，也不自动保存。

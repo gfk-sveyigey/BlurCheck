@@ -71,7 +71,7 @@ XCTest 包含：缺少输入、相同尺寸、单边尺寸不同、宽高交换�
 
 ### 本次验证状态
 
-开发环境为 Linux，没有 Xcode、Swift 编译器或 iPhone Simulator。因此 **未执行 iOS 编译、XCTest 或模拟器运行，不能确认工程已编译通过**。已检查 Git diff 空白、工程对象引用、源文件引用及 Scheme XML 结构。测试属于已编写、待 CI 执行；真实构建状态以 GitHub Actions 对应提交结果为准。
+本地开发环境为 Linux，无 Xcode；已通过 GitHub Actions 的 macOS runner 完成真实 Simulator 编译和 XCTest。验证提交为 `33d59b0`，执行记录：[iOS build and test #1](https://github.com/gfk-sveyigey/BlurCheck/actions/runs/46338785398)。工程结构、Xcode Simulator 编译、6 项 XCTest（0 失败），以及模拟器安装、启动和截图检查全部通过。日志与测试结果已上传到该次运行的 Artifacts。实际使用 Xcode 26.6，启动检查约耗时 4 分钟。
 
 性能只完成静态检查：后台解码、限制像素总量、关闭 CI 中间缓存、避免重复保存预览缓冲区。实际峰值内存、长图显示、连续重新导入和旧机性能需使用 Instruments Allocations / Leaks / Time Profiler 验证。建议以 12MP、24MP、带 Alpha PNG 和广色域照片分别测试导入与反复交换，并记录峰值。
 
@@ -79,7 +79,7 @@ XCTest 包含：缺少输入、相同尺寸、单边尺寸不同、宽高交换�
 
 ## 下一阶段
 
-1. 先在 macOS 完成上述 build/test/Simulator 与内存性能验证，修复发现的问题。
+1. 持续通过 Actions 执行 build/test/Simulator 检查；补充图片导入交互验收与真机内存性能验证。
 2. 建立可重复的 Ground Truth 生成器和误差指标；定义独立 Detector 协议、候选参数和未经校准的匹配评分模型。
 3. 分阶段实现多特征差异提取与区域定位，再实现四类效果的参数搜索、重建和残差评估。
 4. 后续加入人工区域编辑、多效果组合、报告、局部放大和导出。

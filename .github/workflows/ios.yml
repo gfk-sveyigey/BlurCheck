@@ -66,6 +66,7 @@ jobs:
             -derivedDataPath build/DerivedData -resultBundlePath build/Tests.xcresult \
             CODE_SIGNING_ALLOWED=NO test 2>&1 | tee build/test.log
       - name: Simulator launch smoke test
+        timeout-minutes: 10
         shell: bash
         env:
           SIMULATOR_UDID: ${{ steps.simulator.outputs.udid }}

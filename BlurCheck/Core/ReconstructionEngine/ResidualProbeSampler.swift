@@ -56,7 +56,7 @@ enum ResidualProbeSampler {
         let layers = result.layers.enumerated().compactMap { index, layer -> String? in
             guard layer.region.bounds.contains(CGPoint(x: CGFloat(x) + 0.5, y: CGFloat(y) + 0.5)),
                   layer.region.selection?.contains(normalized) ?? true else { return nil }
-            return "图层 \(index + 1)：" + layer.steps.map { $0.kind.title }.joined(separator: " → ") + String(format: "（不透明度 %.3f）", layer.opacity)
+            return "图层 \(index + 1)：" + layer.steps.map { $0.kind.title }.joined(separator: " → ") + String(format: "（不透明度 %.3f%%）", layer.opacity * 100)
         }
         return ResidualProbeSample(point: point, original: o.rgba, actual: actualPixel, reconstructed: reconstructedPixel,
             displayedValue: map.values[y * map.width + x], localDisplayedMean: displayedSum / count,

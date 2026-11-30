@@ -69,7 +69,7 @@ enum EffectParameters: Equatable, Sendable {
         case let .gradient(parameters): return parameters.description
         case let .gaussian(radius): return String(format: "模糊半径 %.2f 像素", radius)
         case let .solid(color): return color.description
-        case let .alpha(color, opacity): return String(format: "不透明度 %.3f · ", opacity) + color.description
+        case let .alpha(color, opacity): return String(format: "不透明度 %.3f%% · ", opacity * 100) + color.description
         case let .pixelation(size, x, y): return "块大小 \(size) 像素 · 网格偏移 (\(x), \(y)) · 块均值模型"
         }
     }

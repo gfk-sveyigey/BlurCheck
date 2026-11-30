@@ -38,9 +38,9 @@ enum GradientGeometry: Equatable, Sendable {
     var description: String {
         switch self {
         case let .linear(angle, start, end):
-            return String(format: "线性渐变，方向 %.1f°，起止位置 %.3f…%.3f", angle * 180 / .pi, start, end)
+            return String(format: "线性渐变，方向 %.1f°，起止位置 %.3f%%…%.3f%%", angle * 180 / .pi, start * 100, end * 100)
         case let .radial(center, radius):
-            return String(format: "径向渐变，中心 (%.3f, %.3f)，半径 %.3f 倍区域高度", center.x, center.y, radius)
+            return String(format: "径向渐变，中心 (%.3f%%, %.3f%%)，半径为区域高度的 %.3f%%", center.x * 100, center.y * 100, radius * 100)
         }
     }
 }
@@ -73,7 +73,7 @@ struct GradientMaskParameters: Equatable, Sendable {
     var description: String {
         let start = startOpacity < 0.01 ? "起点近透明，颜色不可可靠辨识" : "起点" + startColor.description
         let end = endOpacity < 0.01 ? "终点近透明，颜色不可可靠辨识" : "终点" + endColor.description
-        return geometry.description + "；曲线：" + curve.description + String(format: "；不透明度 %.3f → %.3f；", startOpacity, endOpacity) + start + "；" + end
+        return geometry.description + "；曲线：" + curve.description + String(format: "；不透明度 %.3f%% → %.3f%%；", startOpacity * 100, endOpacity * 100) + start + "；" + end
     }
 }
 

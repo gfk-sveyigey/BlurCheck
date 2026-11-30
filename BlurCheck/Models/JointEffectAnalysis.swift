@@ -20,7 +20,7 @@ struct InferredEffectStep: Equatable, Sendable {
         let mask = footprint.map { String(format: "局部矩形 (%.3f, %.3f, %.3f, %.3f)",
             $0.minX, $0.minY, $0.width, $0.height) } ?? "整个选区"
         return effects.map { $0.kind.title + " · " + $0.description }.joined(separator: " → ") +
-            String(format: "；图层不透明度 %.3f；", opacity) + mask
+            String(format: "；图层不透明度 %.3f%%；", opacity * 100) + mask
     }
 
     func region(in parent: EffectRegion) -> EffectRegion {

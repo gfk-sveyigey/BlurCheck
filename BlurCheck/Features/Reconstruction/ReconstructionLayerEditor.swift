@@ -34,9 +34,9 @@ struct ReconstructionLayerEditor: View {
                     Button("删除图层", systemImage: "trash", role: .destructive, action: remove)
                 } label: { Image(systemName: "ellipsis").frame(minWidth: 44, minHeight: 44).accessibilityLabel("图层 \(number) 操作") }
             }
-            Text(String(format: "图层不透明度 %.3f；", layer.opacity) + (layer.footprint == nil ? "作用于整个选区" : "作用于推断的内部矩形"))
+            Text(String(format: "图层不透明度 %.3f%%；", layer.opacity * 100) + (layer.footprint == nil ? "作用于整个选区" : "作用于推断的内部矩形"))
                 .font(.caption).foregroundStyle(.secondary)
-            NumericParameterControl(title: "图层不透明度", value: $layer.opacity, range: 0.02...1)
+            NumericParameterControl(title: "图层不透明度（%）", value: $layer.opacity, range: 0.02...1, displayScale: 100)
             ForEach(Array(layer.effects.enumerated()), id: \.offset) { index, effect in
                 effectRow(index: index, effect: effect)
             }

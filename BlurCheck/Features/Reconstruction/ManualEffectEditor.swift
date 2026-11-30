@@ -58,14 +58,16 @@ struct ManualEffectEditor: View {
                 if kind == .pixelation {
                     Section("马赛克") {
                         Stepper("块大小：\(blockSize) 像素", value: $blockSize, in: 2...512)
+                        Text("块大小和偏移单位为像素；偏移必须小于块大小。")
+                            .font(.caption).foregroundStyle(.secondary)
                         Stepper("横向偏移：\(min(offsetX, blockSize - 1))", value: $offsetX, in: 0...(blockSize - 1))
                         Stepper("纵向偏移：\(min(offsetY, blockSize - 1))", value: $offsetY, in: 0...(blockSize - 1))
                     }
                 }
                 if kind == .solidMask || kind == .alphaMask || kind == .gradientMask {
                     Section(kind == .gradientMask ? "起点颜色与不透明度" : "遮罩颜色") {
-                        value("红", $red); value("绿", $green); value("蓝", $blue)
-                        if kind != .solidMask { value("不透明度", $opacity) }
+                        colorValue("红", $red); colorValue("绿", $green); colorValue("蓝", $blue)
+                        if kind != .solidMask { percent("不透明度", $opacity) }
                     }
                 }
                 if kind == .gradientBlur {
@@ -77,8 +79,8 @@ struct ManualEffectEditor: View {
                 }
                 if kind == .gradientMask {
                     Section("终点颜色与不透明度") {
-                        value("红", $endRed); value("绿", $endGreen); value("蓝", $endBlue)
-                        value("不透明度", $endOpacity)
+                        colorValue("红", $endRed); colorValue("绿", $endGreen); colorValue("蓝", $endBlue)
+                        percent("不透明度", $endOpacity)
                     }
                 }
                 if kind == .gradientMask || kind == .gradientBlur {
@@ -94,12 +96,12 @@ struct ManualEffectEditor: View {
                     Section("渐变形状") {
                         Toggle("径向渐变", isOn: $radial)
                         if radial {
-                            value("中心横坐标", $centerX); value("中心纵坐标", $centerY)
-                            value("半径（区域高度倍数）", $gradientRadius, 0.02...8)
+                            percent("中心横坐标", $centerX); percent("中心纵坐标", $centerY)
+                            NumericParameterControl(title: "半径（区域高度 %）", value: $gradientRadius, range: 0.02...8, displayScale: 100)
                         } else {
                             value("方向（度）", $angle, -180...180)
-                            value("起点位置", $start); value("终点位置", $end)
-                            if end - start < 0.001 { Text("终点必须大于起点。 ").foregroundStyle(.red) }
+                            percent("起点位置", $start); percent("终点位置", $end)
+                            if end - start < 0.001 { Text("终点必须比起点至少大 0.1 个百分点。").foregroundStyle(.red) }
                         }
                         Text("支持直线或径向几何及所选曲线；暂不支持自由控制点和多色标。")
                     }
@@ -112,11 +114,21 @@ struct ManualEffectEditor: View {
                     Button("保存") { save(parameters); dismiss() }.disabled(!parameters.isValid)
                 }
             }
-        }.onAppear { load() }
+        }
+        .onAppear { load() }
+        .onChange(of: blockSize) { _, size in
+            offsetX = min(offsetX, size - 1); offsetY = min(offsetY, size - 1)
+        }
     }
 
     private func value(_ title: String, _ binding: Binding<Float>, _ range: ClosedRange<Float> = 0...1) -> some View {
         NumericParameterControl(title: title, value: binding, range: range)
+    }
+    private func colorValue(_ title: String, _ binding: Binding<Float>) -> some View {
+        NumericParameterControl(title: title + "（0…255）", value: binding, displayScale: 255)
+    }
+    private func percent(_ title: String, _ binding: Binding<Float>) -> some View {
+        NumericParameterControl(title: title + "（%）", value: binding, displayScale: 100)
     }
     private func loadColor(_ color: EffectColor) { red = color.red; green = color.green; blue = color.blue }
     private func load() {
@@ -140,7 +152,7 @@ struct ManualEffectEditor: View {
 
     private func loadGeometry(_ geometry: GradientGeometry) {
         switch geometry {
-        case let .linear(a, s, e): radial = false; angle = a * 180 / .pi; start = s; end = e
+        case let .linear(a, s, e): radial = false; angle = (a * 180 / .pi + 540).truncatingRemainder(dividingBy: 360) - 180; start = s; end = e
         case let .radial(c, r): radial = true; centerX = Float(c.x); centerY = Float(c.y); gradientRadius = r
         }
     }

@@ -6,6 +6,12 @@ struct NumericParameterControl: View {
     let title: String
     @Binding var value: Float
     var range: ClosedRange<Float> = 0...1
+    var displayScale: Float = 1
+    var fractionDigits = 6
+    private var displayedRange: ClosedRange<Float> { (range.lowerBound * displayScale)...(range.upperBound * displayScale) }
+    private var displayedValue: Binding<Float> {
+        Binding(get: { value * displayScale }, set: { value = min(range.upperBound, max(range.lowerBound, $0 / displayScale)) })
+    }
     @State private var text = ""
     @FocusState private var focused: Bool
 
@@ -24,11 +30,11 @@ struct NumericParameterControl: View {
                     .onSubmit { commit(); focused = false }
                     .accessibilityLabel(title + "，手动输入")
             }
-            Slider(value: $value, in: range, onEditingChanged: { editing in
+            Slider(value: displayedValue, in: displayedRange, onEditingChanged: { editing in
                 if editing { commit(); focused = false }
             }).accessibilityLabel(title)
             if focused {
-                Text(String(format: "范围 %.3f…%.3f，超出范围会自动限制；无效输入恢复原值。", range.lowerBound, range.upperBound))
+                Text(String(format: "范围 %.3f…%.3f，超出范围会自动限制；无效输入恢复原值。", displayedRange.lowerBound, displayedRange.upperBound))
                     .font(.caption2).foregroundStyle(.secondary)
             }
         }
@@ -36,7 +42,7 @@ struct NumericParameterControl: View {
         .onChange(of: text) { _, input in
             // Publish bounded values while typing. Incomplete signs or overflow
             // remain local and cannot enter the reconstruction model.
-            if focused, let parsed = parse(input) { value = min(range.upperBound, max(range.lowerBound, parsed)) }
+            if focused, let parsed = parse(input) { value = min(range.upperBound, max(range.lowerBound, parsed / displayScale)) }
         }
         .onChange(of: value) { _, _ in if !focused { refresh() } }
         .onChange(of: focused) { _, active in if !active { commit() } }
@@ -52,11 +58,11 @@ struct NumericParameterControl: View {
         return result
     }
     private func commit() {
-        if let parsed = parse(text) { value = min(range.upperBound, max(range.lowerBound, parsed)) }
+        if let parsed = parse(text) { value = min(range.upperBound, max(range.lowerBound, parsed / displayScale)) }
         refresh()
     }
     private func refresh() {
-        text = value.formatted(.number.precision(.fractionLength(0...6)).grouping(.never))
+        text = (value * displayScale).formatted(.number.precision(.fractionLength(0...fractionDigits)).grouping(.never))
     }
 }
 

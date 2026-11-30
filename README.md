@@ -2,7 +2,7 @@
 
 原生 iPhone 图片效果逆向分析工具。给定同尺寸的 Original 和 Processed，在本机定位变化区域、比较效果候选、估计参数，并模拟重建。
 
-**当前为 `0.1.0-alpha.1` 发布候选准备状态，不是已验证的正式发布。最新工作区尚未经过 Xcode 编译、完整 XCTest 和真机性能验收。** 具体证据见 [检查报告](docs/QUALITY_REPORT.md)。
+**当前为 `0.1.0-alpha.1` 发布候选准备状态，不是已验证的正式发布。`b1fad55` 已通过 Xcode Release 编译并生成 IPA；按最新要求不再运行 XCTest，真机性能仍未验收。** 具体证据见 [检查报告](docs/QUALITY_REPORT.md)。
 
 ## 功能
 
@@ -41,18 +41,18 @@ BlurCheck/
 └── Export/                       # 预留，未实现导出
 BlurCheckTests/                   # 保留全部算法、导入、性能和取消测试
 scripts/                         # 工程生成、静态验证、显式 iOS 测试
-.github/workflows/                # IPA 构建、按需 XCTest、手动发布草稿
+.github/workflows/                # IPA 构建、手动发布草稿
 ```
 
 算法模块不依赖 SwiftUI。模块边界目前通过目录和协议组织，尚未拆为独立 Swift Package。Xcode 工程已提交，无需安装 XcodeGen；增加源文件后运行 `python3 scripts/generate_project.py` 再提交工程变更。
 
 ## 本地运行与测试
 
-在 macOS / Xcode（CI 固定 Xcode 26.6）安装 iPhone Simulator runtime：
+在 macOS / Xcode（CI 固定 Xcode 26.6）安装 iPhone Simulator runtime 以手动运行 App：
 
 1. 打开 `BlurCheck.xcodeproj`，选择 `BlurCheck` Scheme 和 iPhone Simulator，⌘R。
 2. 向 Simulator 相册拖入测试图片，导入同尺寸图片，进入对比、差异分析、效果候选和重建。
-3. ⌘U 执行全部测试，或运行 `bash scripts/test_ios.sh`。脚本不跳过测试；结果保存在本地 `build/*.xcresult`。
+3. 按项目要求不再运行 XCTest，保留测试源码和 Ground Truth 供审阅；不能把编译成功当作算法验证通过。
 4. 真机需自行设置签名 Team。仓库输出的无签名 IPA 必须另行签名，不能直接视为可安装/App Store 包。
 
 ```sh
@@ -60,12 +60,11 @@ python3 scripts/validate_project.py
 xcodebuild -project BlurCheck.xcodeproj -scheme BlurCheck \
   -sdk iphoneos -configuration Release -destination 'generic/platform=iOS' \
   CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
-bash scripts/test_ios.sh
 ```
 
-普通 GitHub workflow 使用 `macos-26` + Xcode `26.6`，只编译、打包和上传 IPA，工件保留 14 天，日志在 Actions 页面查看。全套 XCTest 为独立显式操作：手动触发，或提交说明包含 `[run-tests]`。不会因为普通 push 自动启动测试 Simulator。
+普通 GitHub workflow 使用 `macos-26` + Xcode `26.6`，只编译、打包和上传 IPA，工件保留 14 天，日志在 Actions 页面查看。已移除 XCTest workflow，不在普通构建或发布流程运行 XCTest，也不启动测试 Simulator。
 
-发布准备使用单独手动 workflow：对同一提交执行全套测试和 Release 编译，成功后才创建 GitHub **草稿 alpha prerelease**，仍只附 IPA，不自动公开发布。详见 [发布检查](docs/RELEASE_CHECKLIST.md) 和 [候选发布说明](docs/releases/0.1.0-alpha.1.md)。
+发布准备使用单独手动 workflow：对同一提交执行 Release 编译，成功后才创建 GitHub **草稿 alpha prerelease**，仍只附 IPA，不自动公开发布。详见 [发布检查](docs/RELEASE_CHECKLIST.md) 和 [候选发布说明](docs/releases/0.1.0-alpha.1.md)。
 
 ## 大图、取消和资源
 
@@ -79,7 +78,7 @@ bash scripts/test_ios.sh
 
 ## 已知限制
 
-- 最新版本未编译/测试；尚无 iPhone Release 模式峰值内存、耗时和泄漏实测，暂不应正式发布。
+- 算法测试未完成；尚无 iPhone Release 模式峰值内存、耗时和泄漏实测，暂不应正式发布。
 - 需要同尺寸、已对齐图片；无配准。JPEG、噪声、色偏、复杂边缘可能影响区域和参数结果。
 - 自动区域是阈值外接框，不是精确分割；超过 1024 个有效碎片会报错。框合并最坏复杂度仍较高。
 - Gaussian/Alpha 局部搜索不是全局最优保证。Alpha 假设均匀颜色和透明度、encoded sRGB 合成；效果模型只支持不透明输入。
@@ -91,6 +90,6 @@ bash scripts/test_ios.sh
 
 图片处理在本机，无自建联网、AI API、遥测或用户图像磁盘缓存。PhotosPicker 系统提供器可能下载用户选中的 iCloud 图片。清除入口解除本会话引用，不承诺系统零残留或安全擦除。详见 [PRIVACY.md](PRIVACY.md)。
 
-优先完成同一候选提交的 Release 编译与全部测试，修复真实失败项；随后在低内存 iPhone 上测量大图、取消和连续运行，再建立独立真实照片/压缩测试集，最后改善分割、参数搜索和可访问性。
+后续持续确认 Release 编译，并通过可解释重建残差及人工 Ground Truth 案例审查算法；随后在低内存 iPhone 上测量大图、取消和连续运行，再建立独立真实照片/压缩测试集，最后改善分割、参数搜索和可访问性。
 
 参与开发见 [CONTRIBUTING.md](CONTRIBUTING.md)，许可为 [MIT](LICENSE)。历史阶段说明在 [PHASE_NOTES.md](docs/PHASE_NOTES.md)，不作为当前验证结果。

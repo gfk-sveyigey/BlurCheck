@@ -42,9 +42,6 @@ jobs:
             exit 1
           fi
           plutil -lint BlurCheck.xcodeproj/project.pbxproj BlurCheck/App/PrivacyInfo.xcprivacy
-      - name: Run full XCTest suite
-        timeout-minutes: 25
-        run: bash scripts/test_ios.sh
       - name: Build unsigned Release app and package IPA
         timeout-minutes: 10
         run: |
@@ -68,7 +65,7 @@ jobs:
           path: build/BlurCheck-*-unsigned.ipa
           if-no-files-found: error
           retention-days: 14
-      - name: Create draft prerelease for this tested commit
+      - name: Create draft prerelease for this compiled commit
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -81,7 +78,7 @@ jobs:
           start = notes.index('## Validation status')
           end = notes.index('## Limitations and installation', start)
           run_url = os.environ['GITHUB_SERVER_URL'] + '/' + os.environ['GITHUB_REPOSITORY'] + '/actions/runs/' + os.environ['GITHUB_RUN_ID']
-          section = '## Validation status\n\nFull XCTest and unsigned Release build succeeded for commit `' + os.environ['GITHUB_SHA'] + '`.\n\nCI: ' + run_url + '\n\nDevice signing, physical-device memory/performance and manual acceptance still require maintainer verification.\n\n'
+          section = '## Validation status\n\nUnsigned Release build succeeded for commit `' + os.environ['GITHUB_SHA'] + '`.\n\nCI: ' + run_url + '\n\nXCTest was not run, per project policy. Build success does not establish algorithm correctness. Device signing, physical-device memory/performance and manual acceptance still require maintainer verification.\n\n'
           Path('build/ReleaseNotes.md').write_text(notes[:start] + section + notes[end:])
           PY
           gh release create "v$RELEASE_VERSION" "build/BlurCheck-$RELEASE_VERSION-unsigned.ipa" \

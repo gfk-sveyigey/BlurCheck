@@ -7,7 +7,7 @@
 - 原生 Swift / SwiftUI，iPhone，iOS 17+；CI 使用 macOS 26 / Xcode 26.6。
 - 打开 `BlurCheck.xcodeproj`，Scheme `BlurCheck`。本地需要已安装的 iPhone Simulator runtime。
 - 目录或源文件变化后执行 `python3 scripts/generate_project.py`，再执行 `python3 scripts/validate_project.py`。
-- 普通 workflow 只编译并上传无签名 IPA。全套测试需显式运行 `bash scripts/test_ios.sh`，或手动触发 XCTest workflow。提交说明包含 `[run-tests]` 也会显式请求测试。
+- 按项目所有者最新要求，不再运行 XCTest；普通和发布 workflow 仅编译、打包 IPA。保留全部测试源码及 Ground Truth，不能把未执行测试称为通过。
 - 提交或推送之前遵循仓库所有者在当前协作会话中的授权；不要把“修改代码”当作发布许可。
 
 ## Architecture
@@ -21,7 +21,7 @@ Core Image 参数单位和色彩空间必须写清楚。不要自动缩放图片
 算法正确性优先于 UI 完整度。新增或修改 Detector 必须同时提供算法依据、输入驱动的参数估计、独立 Ground Truth、真实模拟、多指标误差和 Unknown 路径。RGB 差异不能冒充 Gaussian 半径估计；固定参数只可作为待评价的搜索种子。未实现能力明确标 TODO，不得以 Mock、随机结果或固定参数显示成功。实施/待验证/经验证状态按 [算法证据清单](docs/ALGORITHM_EVIDENCE.md) 区分。
 
 - 每个新效果应有已知参数 Ground Truth；生成器独立于被测 Detector / Simulator。
-- 保留并执行全部已有测试。禁止删除/跳过失败测试、放宽阈值或将失败标为成功来获得绿灯。
+- 保留全部已有测试源码；不再执行 XCTest 是项目所有者的明确要求，不是测试通过。禁止删除失败测试、放宽阈值或伪报成功来获得绿灯。
 - 算法或测试本身存在错误时，说明触发条件、修复依据和有效误差范围，保留回归案例。
 - 覆盖不同内容、处理强度、区域边界、JPEG、尺寸/方向、Unknown、歧义、取消和资源拒绝。
 - 模型残差/匹配分数不是概率。校准必须保留数据集、适用域、源图去重、留出验证与区间；禁止将合成测试置信度套用于真实照片。
@@ -35,4 +35,4 @@ Core Image 参数单位和色彩空间必须写清楚。不要自动缩放图片
 
 ## Pull requests and releases
 
-PR 说明具体问题、行为变化、算法假设、测试命令与真实结果，以及尚未验证项。使用自己的功能分支，保持范围可审查。发布前按 `docs/RELEASE_CHECKLIST.md` 检查。同一提交的 Release 构建和全套测试必须完成；默认只准备 GitHub alpha 草稿，不能称为 App Store 已验收版本。
+PR 说明具体问题、行为变化、算法假设、测试命令与真实结果，以及尚未验证项。使用自己的功能分支，保持范围可审查。发布前按 `docs/RELEASE_CHECKLIST.md` 检查。同一提交的 Release 构建必须完成，并明确记录 XCTest 未运行；默认只准备 GitHub alpha 草稿，不能称为 App Store 已验收版本。

@@ -2,6 +2,12 @@
 
 检查日期：2026-11-30（UTC）。候选：`0.1.0-alpha.1`。审查对象是当前本地工作区，包含尚未提交的 Phase 2–6 修改，**不是 HEAD `e660444` 的已验证二进制**。
 
+## 最新验证策略
+
+用户最新指示：以后不再运行 XCTest。已请求取消本轮测试任务，移除 XCTest workflow 和发布流程中的测试执行，保留全部测试源码。下文的完整测试验收要求是当时审查记录，现由此策略替代；测试不得标记为通过。
+
+`b1fad55` 的 [Release 编译及 IPA](https://github.com/gfk-sveyigey/BlurCheck/actions/runs/46347069644) 已成功，工件仅包含 IPA。已下载检查包完整性、iPhoneOS/iOS 17 元数据及隐私清单。对应 [XCTest 任务](https://github.com/gfk-sveyigey/BlurCheck/actions/runs/46347069622) 在执行中收到用户取消指示，未以测试通过作为结论。当前配置修订的构建结果待 CI 完成。
+
 ## Decision
 
 **未达到正式发布条件。** 已完成源码审查、修复和静态检查，尚缺当前版本 Xcode 编译、完整 XCTest、Simulator/真机手动验收及性能测量。不得将历史成功 CI 或静态检查称为本候选编译/测试通过。

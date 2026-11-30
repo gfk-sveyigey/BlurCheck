@@ -24,6 +24,14 @@ Difference visualization is only an aid to localization and evaluation.
 - Similar reconstruction does not prove the original algorithm/order was uniquely
   recovered. Preserve ambiguity and Unknown rather than overstate identification.
 - Prioritize correctness, regression evidence and reproducible evaluation over UI
-  expansion. Retain all existing tests; do not delete/skip failures to get a green build.
+  expansion. Retain all existing test source files; do not delete failures to get a green build.
+
+## Validation execution policy
+
+The user explicitly instructed that XCTest must no longer be run. Do not invoke
+XCTest locally, in CI or during release preparation unless the user later explicitly
+changes this instruction. Preserve all test sources and Ground Truth fixtures.
+CI performs Release compilation and IPA packaging only; build success is not proof
+of algorithm correctness. Report tests as not run, never as passing.
 
 See docs/ALGORITHM_EVIDENCE.md for the current evidence matrix and explicit TODOs.

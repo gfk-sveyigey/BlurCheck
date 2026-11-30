@@ -50,7 +50,7 @@ BlurCheckTests/                  # XCTest
 
 ## GitHub Actions 验证
 
-参考 Nox / Vesper，`.github/workflows/ios.yml` 在 push、PR 或手动触发时使用 `macos-26` + Xcode 26，执行工程结构检查、Simulator 编译、XCTest 和模拟器安装启动检查。自动选择可用 iPhone Simulator，不硬编码机型。日志、`.xcresult` 和启动截图保留 14 天；启动检查不替代完整 UI 验收与性能测量。
+`.github/workflows/ios.yml` 在 push、PR 或手动触发时使用 `macos-27` + Xcode 27，仅执行工程结构检查、项目配置检查及无签名 Simulator 编译，并保留编译日志 14 天。使用 generic Simulator destination，不启动模拟器、不运行 XCTest、不安装 App 或截图。XCTest 保留在工程中，可在本地按需运行。
 
 ## 构建与测试
 
@@ -69,7 +69,7 @@ xcodebuild -project BlurCheck.xcodeproj -scheme BlurCheck -destination 'platform
 
 XCTest 包含：缺少输入、相同尺寸、单边尺寸不同、宽高交换、无效文件、全部 EXIF 方向、旋转后像素位置、源数据保留，以及 Display P3 fixture 的 sRGB 输出与半透明 Alpha。测试 fixture 使用已知图像数据生成，不用于冒充效果识别结果。
 
-### 本次验证状态
+### 历史验证记录
 
 本地开发环境为 Linux，无 Xcode；已通过 GitHub Actions 的 macOS runner 完成真实 Simulator 编译和 XCTest。验证提交为 `33d59b0`，执行记录：[iOS build and test #1](https://github.com/gfk-sveyigey/BlurCheck/actions/runs/46338785398)。工程结构、Xcode Simulator 编译、6 项 XCTest（0 失败），以及模拟器安装、启动和截图检查全部通过。日志与测试结果已上传到该次运行的 Artifacts。实际使用 Xcode 26.6，启动检查约耗时 4 分钟。
 
@@ -79,7 +79,7 @@ XCTest 包含：缺少输入、相同尺寸、单边尺寸不同、宽高交换�
 
 ## 下一阶段
 
-1. 持续通过 Actions 执行 build/test/Simulator 检查；补充图片导入交互验收与真机内存性能验证。
+1. 持续通过 Actions 执行编译检查；XCTest 按需在本地运行，补充图片导入交互验收与真机内存性能验证。
 2. 建立可重复的 Ground Truth 生成器和误差指标；定义独立 Detector 协议、候选参数和未经校准的匹配评分模型。
 3. 分阶段实现多特征差异提取与区域定位，再实现四类效果的参数搜索、重建和残差评估。
 4. 后续加入人工区域编辑、多效果组合、报告、局部放大和导出。

@@ -25,8 +25,9 @@ final class DifferenceAnalysisModel: ObservableObject {
         catch { self.error = error.localizedDescription }
     }
 
-    func analyzeEffects(original: ImportedImage, processed: ImportedImage, selections: [ManualSelection], smallDifferencePolicy: SmallDifferencePolicy = .ignore) async {
+    func analyzeEffects(original: ImportedImage, processed: ImportedImage, selections: [ManualSelection], smallDifferencePolicy: SmallDifferencePolicy = .ignore, enabledEffects: Set<EffectKind> = Set(EffectKind.allCases)) async {
         guard !isRunning else { return }
+        guard !enabledEffects.isEmpty else { error = "请至少启用一种待分析效果。"; return }
         guard selections.allSatisfy(\.isValid) else { error = DifferenceError.invalidSelection.localizedDescription; return }
         let automaticRegions = result?.smallDifferencePolicy == smallDifferencePolicy ? (result?.regions.map(\.effectRegion) ?? []) : []
         guard !selections.isEmpty || !automaticRegions.isEmpty else {
@@ -52,6 +53,7 @@ final class DifferenceAnalysisModel: ObservableObject {
                     regions = difference.regions.map(\.effectRegion)
                 }
                 var configuration = ReverseSearchConfiguration()
+                configuration.enabledEffects = enabledEffects
                 configuration.smallDifferencePolicy = smallDifferencePolicy
                 return try ReverseEngine(configuration: configuration).analyze(original: originalImage, processed: processedImage, regions: regions)
             }

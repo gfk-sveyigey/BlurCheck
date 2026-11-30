@@ -26,6 +26,13 @@ struct ReconstructionView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 WorkflowHeader(stage: .reconstruction)
+                Picker("显示图片", selection: $imageMode) {
+                    Text("原图").tag(0)
+                    Text("实际处理图").tag(1)
+                    Text("重建图").tag(2)
+                    Text("残差图").tag(3)
+                }
+                .pickerStyle(.segmented)
                 ReconstructionPreview(original: original, actual: actual, result: model.result, mode: imageMode)
                 if model.running { ProgressView("正在重建，可继续打开图片对比；右上角可取消…") }
                 if let error = model.error { Text(error).foregroundStyle(.red) }
@@ -36,8 +43,7 @@ struct ReconstructionView: View {
                         Text("区域和步骤按列表顺序执行，重叠部分继续处理前面的输出。")
                             .font(.caption).foregroundStyle(.secondary)
                         ReconstructionRecipeEditor(analyses: analyses, recipes: $recipes)
-                            .disabled(model.running)
-                        Text("自动联合方案包含已评估的顺序、参数和内部范围；手动添加、移除或重排后不会自动重新拟合。")
+                        Text("自动联合方案包含已评估的顺序、参数和内部范围；手动添加、移除或重排后会自动更新重建与残差，但不会重新反推参数。")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
@@ -50,27 +56,13 @@ struct ReconstructionView: View {
                 Menu {
                     if model.running {
                         Button("取消重建", systemImage: "xmark.circle") { model.cancel() }
-                    } else {
-                        Button("生成重建与残差", systemImage: "square.stack.3d.up") {
-                            let plan = layers
-                            Task { await model.run(original: original.normalizedImage, actual: actual.normalizedImage, layers: plan) }
-                        }
                     }
                     Divider()
                     Button("打开图片对比", systemImage: "rectangle.split.2x1") { showComparison = true }
                     Button(editRecipe ? "收起方案编辑" : "编辑区域方案", systemImage: "slider.horizontal.3") { editRecipe.toggle() }
-                    if model.result != nil {
-                        Divider()
-                        Picker("显示图片", selection: $imageMode) {
-                            Text("原图").tag(0)
-                            Text("实际处理图").tag(1)
-                            Text("重建图").tag(2)
-                            Text("残差图").tag(3)
-                        }
-                    }
                     Divider()
                     Button("清空重建方案", systemImage: "trash", role: .destructive) { confirmClearRecipe = true }
-                        .disabled(model.running || layers.isEmpty)
+                        .disabled(layers.isEmpty)
                 } label: { Image(systemName: "ellipsis.circle").accessibilityLabel("重建与更多操作") }
             }
         }
@@ -82,7 +74,10 @@ struct ReconstructionView: View {
             ComparisonView(original: original, processed: actual, reconstruction: model.result)
         }
         .onAppear {
-            guard !initialized else { return }
+            guard !initialized else {
+                if model.result == nil && !model.running && model.error == nil { scheduleReconstruction() }
+                return
+            }
             for analysis in analyses {
                 if analysis.conclusion == .compositeCandidate,
                    let best = analysis.jointSearch?.candidates.filter(\.supported).min(by: { $0.penalizedError < $1.penalizedError }) {
@@ -94,11 +89,20 @@ struct ReconstructionView: View {
             }
             if recipes.values.allSatisfy({ $0.isEmpty }) { editRecipe = true }
             initialized = true
+            scheduleReconstruction()
         }
-        .onChange(of: recipes) { _, _ in model.invalidate() }
+        .onChange(of: recipes) { _, _ in
+            if initialized { scheduleReconstruction() }
+        }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in model.cancel() }
-        .onChange(of: scenePhase) { _, phase in if phase != .active { model.cancel() } }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { model.cancel() }
+            else if initialized && model.result == nil && model.error == nil { scheduleReconstruction() }
+        }
         .onDisappear { if !showComparison { model.invalidate() } }
     }
 
+    private func scheduleReconstruction() {
+        model.schedule(original: original.normalizedImage, actual: actual.normalizedImage, layers: layers)
+    }
 }

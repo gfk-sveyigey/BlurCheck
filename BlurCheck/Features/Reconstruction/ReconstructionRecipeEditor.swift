@@ -5,6 +5,9 @@ struct ReconstructionRecipeEditor: View {
     let analyses: [RegionEffectAnalysis]
     @Binding var recipes: [UUID: [InferredEffectStep]]
 
+    @State private var manualRegion: UUID?
+    @State private var showManualEditor = false
+
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             ForEach(Array(analyses.enumerated()), id: \.element.id) { regionIndex, analysis in
@@ -21,6 +24,9 @@ struct ReconstructionRecipeEditor: View {
                     }
                     if layers.isEmpty { Text("跳过此区域，保留原图。").font(.caption).foregroundStyle(.secondary) }
                     Menu("候选方案与新图层") {
+                        Button("手动添加效果图层（含渐变）") {
+                            manualRegion = analysis.id; showManualEditor = true
+                        }
                         if let joint = analysis.jointSearch {
                             Section("使用联合方案（替换当前区域图层）") {
                                 ForEach(joint.candidates) { candidate in
@@ -35,8 +41,13 @@ struct ReconstructionRecipeEditor: View {
                                 }
                             }
                         }
-                    }.disabled(analysis.candidates.isEmpty && (analysis.jointSearch?.candidates.isEmpty ?? true))
+                    }
                 }.padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+            }
+        }
+        .sheet(isPresented: $showManualEditor) {
+            ManualEffectEditor(initial: nil) { parameters in
+                if let id = manualRegion { recipes[id, default: []].append(InferredEffectStep(parameters: parameters)) }
             }
         }
     }

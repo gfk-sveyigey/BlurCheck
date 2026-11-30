@@ -9,9 +9,10 @@ struct ReverseEngine {
     var verifiedCalibrationDomain: String? = nil
 
     private var detectors: [any EffectDetector] {
-        [GaussianBlurDetector(configuration: configuration), SolidMaskDetector(configuration: configuration),
+        let all: [any EffectDetector] = [GaussianBlurDetector(configuration: configuration), SolidMaskDetector(configuration: configuration),
          AlphaMaskDetector(configuration: configuration), PixelationDetector(configuration: configuration),
-         GradientMaskDetector(configuration: configuration)]
+         GradientMaskDetector(configuration: configuration), GradientBlurDetector(configuration: configuration)]
+        return all.filter { configuration.enabledEffects.contains($0.kind) }
     }
 
     func analyze(original: CGImage, processed: CGImage, regions: [EffectRegion]) throws -> [RegionEffectAnalysis] {

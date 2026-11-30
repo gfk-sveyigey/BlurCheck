@@ -19,6 +19,8 @@ struct CalibrationRecord: Codable, Sendable {
         case let (.gaussian(a), .gaussian(b)): return abs(a - b) <= max(0.5, b * 0.15)
         case let (.pixelation(size, x, y), .pixelation(expectedSize, ex, ey)):
             return size == expectedSize && x == ex && y == ey
+        case let (.gradientBlur(a), .gradientBlur(b)):
+            return geometryMatches(a.geometry, b.geometry) && abs(a.startRadius - b.startRadius) <= max(0.5, b.startRadius * 0.15) && abs(a.endRadius - b.endRadius) <= max(0.5, b.endRadius * 0.15)
         case let (.gradient(a), .gradient(b)):
             return geometryMatches(a.geometry, b.geometry) && abs(a.startOpacity - b.startOpacity) <= 0.04 && abs(a.endOpacity - b.endOpacity) <= 0.04 &&
                 (b.startOpacity < 0.01 || colorMatches(a.startColor, b.startColor)) && (b.endOpacity < 0.01 || colorMatches(a.endColor, b.endColor))

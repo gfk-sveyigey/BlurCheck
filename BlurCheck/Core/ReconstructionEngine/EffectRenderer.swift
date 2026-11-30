@@ -13,6 +13,8 @@ enum EffectRenderer {
         guard frame.contains(bounds), bounds.width > 0, bounds.height > 0 else { throw ReconstructionError.invalidRegion }
         let rect = bounds.integral.intersection(frame)
         switch parameters {
+        case let .gradientBlur(value):
+            return try GradientBlurSimulator.render(source: source, bounds: rect, parameters: value)
         case let .gaussian(radius):
             let ciRect = CGRect(x: rect.minX, y: CGFloat(source.height) - rect.maxY, width: rect.width, height: rect.height)
             let blurred = CIImage(cgImage: source).clampedToExtent()

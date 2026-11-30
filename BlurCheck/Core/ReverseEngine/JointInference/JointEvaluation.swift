@@ -91,7 +91,7 @@ final class JointEvaluation {
         evaluations += 1
         let prediction = try render(steps)
         let extraEffects = steps.reduce(0) { $0 + max(0, $1.effects.count - 1) }
-        let gradientCount = steps.flatMap(\.effects).filter { $0.kind == .gradientMask }.count
+        let gradientCount = steps.flatMap(\.effects).filter { $0.kind == .gradientMask || $0.kind == .gradientBlur }.count
         let penalty = (Float(max(0, steps.count - 1)) * configuration.extraStepPenalty +
             Float(extraEffects) * configuration.additionalEffectPenalty + Float(gradientCount) * 0.001 +
             Float(steps.filter { $0.footprint != nil }.count) * configuration.footprintPenalty) * evidenceScale

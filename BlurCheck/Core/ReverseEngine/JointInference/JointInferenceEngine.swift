@@ -183,6 +183,7 @@ enum JointInferenceEngine {
             case let .gaussian(r): return r <= search.gaussianRadius.lowerBound + 0.01 || r >= search.gaussianRadius.upperBound - 0.01
             case let .alpha(_, a): return a <= search.alpha.lowerBound + 0.001 || a >= search.alpha.upperBound - 0.001
             case let .pixelation(b, _, _): return b == search.pixelationBlocks.lowerBound || b == search.pixelationBlocks.upperBound
+            case let .gradientBlur(p): return max(p.startRadius, p.endRadius) >= search.gaussianRadius.upperBound
             case .solid, .gradient: return false
             }
             }

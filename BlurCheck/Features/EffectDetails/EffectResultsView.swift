@@ -29,6 +29,14 @@ struct EffectResultsView: View {
                     } else {
                         Text("统计置信度：未校准（缺少适用且通过留出验证的数据集）。").font(.caption).foregroundStyle(.secondary)
                     }
+                    if !result.candidates.contains(where: { $0.parameters.kind == .gradientBlur }) {
+                        Text("渐变模糊：未得到可评估候选，可能缺少纹理或有效样本；不能据此认定不存在渐变模糊。重建中可手动试验。")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    if !result.candidates.contains(where: { $0.parameters.kind == .gradientMask }) {
+                        Text("渐变遮罩：未得到可求解候选，不代表不存在渐变。重建中可手动添加两端线性或径向渐变遮罩。渐变模糊采用独立模型分析。")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                     if let joint = result.jointSearch { JointEffectResultsView(report: joint) }
                     ForEach(result.candidates) { candidate in
                         DisclosureGroup {

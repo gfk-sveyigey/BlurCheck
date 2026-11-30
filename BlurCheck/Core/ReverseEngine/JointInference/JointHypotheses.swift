@@ -8,7 +8,7 @@ enum JointHypotheses {
             if let best = singles.first(where: { $0.parameters.kind == kind }) { seeds.append(best.parameters) }
         }
         // Multi-start hypotheses, not answers: every value must be rendered/scored.
-        if !seeds.contains(where: { $0.kind == .gradientMask }) {
+        if configuration.enabledEffects.contains(.gradientMask), !seeds.contains(where: { $0.kind == .gradientMask }) {
             for geometry in [GradientGeometry.linear(angle: 0, start: 0, end: 1), .linear(angle: .pi / 2, start: 0, end: 1), .radial(center: CGPoint(x: 0.5, y: 0.5), radius: 1)] {
                 if let estimate = try GradientEstimator.estimate(original: input.original, actual: input.processed,
                     support: input.support, geometry: geometry) { seeds.append(.gradient(estimate.parameters)) }
@@ -28,7 +28,7 @@ enum JointHypotheses {
             if !seeds.contains(value) { seeds.append(value) }
         }
         if !seeds.contains(where: { $0.kind == .solidMask }) { seeds.append(.solid(color: color)) }
-        return seeds
+        return seeds.filter { configuration.enabledEffects.contains($0.kind) }
     }
 
     static func footprints(context: JointEvaluation, singleFits: [JointFit]) throws -> [CGRect?] {

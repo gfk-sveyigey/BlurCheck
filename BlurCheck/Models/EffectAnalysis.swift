@@ -6,6 +6,7 @@ enum EffectKind: String, Codable, CaseIterable, Hashable, Sendable {
     case solidMask = "Solid Mask"
     case alphaMask = "Alpha Mask"
     case pixelation = "Pixelation"
+    case gradientBlur = "Gradient Blur"
     case gradientMask = "Gradient Mask"
     var title: String {
         switch self {
@@ -13,6 +14,7 @@ enum EffectKind: String, Codable, CaseIterable, Hashable, Sendable {
         case .solidMask: return "纯色遮罩"
         case .alphaMask: return "半透明遮罩"
         case .pixelation: return "马赛克"
+        case .gradientBlur: return "渐变模糊"
         case .gradientMask: return "渐变遮罩"
         }
     }
@@ -37,10 +39,12 @@ enum EffectParameters: Equatable, Sendable {
     case alpha(color: EffectColor, opacity: Float)
     case pixelation(blockSize: Int, offsetX: Int, offsetY: Int)
     case gradient(GradientMaskParameters)
+    case gradientBlur(GradientBlurParameters)
 
     var isValid: Bool {
         func validColor(_ color: EffectColor) -> Bool { color.components.allSatisfy { $0.isFinite && (0...1).contains($0) } }
         switch self {
+        case let .gradientBlur(parameters): return parameters.isValid
         case let .gradient(parameters): return parameters.isValid
         case let .gaussian(radius): return radius.isFinite && radius > 0 && radius <= 512
         case let .solid(color): return validColor(color)
@@ -55,11 +59,13 @@ enum EffectParameters: Equatable, Sendable {
         case .solid: return .solidMask
         case .alpha: return .alphaMask
         case .pixelation: return .pixelation
+        case .gradientBlur: return .gradientBlur
         case .gradient: return .gradientMask
         }
     }
     var description: String {
         switch self {
+        case let .gradientBlur(parameters): return parameters.description
         case let .gradient(parameters): return parameters.description
         case let .gaussian(radius): return String(format: "模糊半径 %.2f 像素", radius)
         case let .solid(color): return color.description

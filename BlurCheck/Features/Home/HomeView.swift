@@ -10,6 +10,7 @@ struct HomeView: View {
     @State private var showPhotos = false
     @State private var showFiles = false
     @State private var showComparison = false
+    @State private var showEffectSettings = false
     @State private var showAnalysis = false
     @State private var confirmClear = false
     @State private var incomingFile: URL?
@@ -23,26 +24,31 @@ struct HomeView: View {
                     Text("导入原图与处理图").font(.title2.bold())
                     Text("点击图片区域，从照片图库或文件导入。所有分析均在本机完成。")
                         .foregroundStyle(.secondary)
-                    ImageImportCard(title: "原始图片", image: model.original) { choose(.original) }
-                        .disabled(model.loading)
-                    ImageImportCard(title: "处理后的图片", image: model.processed) { choose(.processed) }
-                        .disabled(model.loading)
+                    HStack(alignment: .top, spacing: 12) {
+                        ImageImportCard(title: "原图", image: model.original) { choose(.original) }
+                        ImageImportCard(title: "对比图", image: model.processed) { choose(.processed) }
+                    }.disabled(model.loading)
                     Label(model.validation.message, systemImage: model.validation == .valid ? "checkmark.circle" : "info.circle")
                         .foregroundStyle(model.validation == .valid ? Color.green : Color.secondary)
                     if model.validation == .valid {
-                        Text("图片已就绪，在右上角开始效果分析；图片对比可随时打开。").font(.caption).foregroundStyle(.secondary)
+                        Text("图片已就绪，可开始效果分析；图片对比可随时打开。").font(.caption).foregroundStyle(.secondary)
                     }
+                    Button { showAnalysis = true } label: {
+                        Label("开始分析", systemImage: "wand.and.stars")
+                            .frame(maxWidth: .infinity).padding(.vertical, 8)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(model.validation != .valid || model.loading)
                     if model.loading { ProgressView("正在读取和解码图片，可在右上角取消…") }
                     if let error = model.errorMessage { Text(error).foregroundStyle(.red) }
                 }.padding()
             }
             .navigationTitle("BlurCheck")
+            .toolbarTitleDisplayMode(.inlineLarge)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
-                        Button("开始效果分析", systemImage: "wand.and.stars") { showAnalysis = true }
-                            .disabled(model.validation != .valid || model.loading)
-                        Divider()
+                        Button("效果分析设置", systemImage: "slider.horizontal.3") { showEffectSettings = true }
                         Button("图片对比", systemImage: "rectangle.split.2x1") { showComparison = true }
                             .disabled(model.validation != .valid || model.loading)
                         Button("交换两张图片", systemImage: "arrow.up.arrow.down") { model.swap() }
@@ -102,6 +108,7 @@ struct HomeView: View {
                     ComparisonView(original: original, processed: processed)
                 }
             }
+            .sheet(isPresented: $showEffectSettings) { EffectAnalysisSettingsView() }
             .navigationDestination(isPresented: $showAnalysis) {
                 if let original = model.original, let processed = model.processed {
                     DifferenceAnalysisView(original: original, processed: processed)

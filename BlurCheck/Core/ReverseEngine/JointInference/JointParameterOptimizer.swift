@@ -73,6 +73,8 @@ enum JointParameterOptimizer {
                 result.append(.alpha(color: color, opacity: min(search.alpha.upperBound, max(search.alpha.lowerBound, opacity + offset * 0.18 * fraction))))
             }
             colors(color) { .alpha(color: $0, opacity: opacity) }
+        case let .gradientBlur(blur):
+            result += blur.variants(scale: fraction, maximum: search.gaussianRadius.upperBound).map { .gradientBlur($0) }
         case let .gradient(gradient):
             for sign in [Float(-1), Float(1)] {
                 var start = gradient; start.startOpacity = min(1, max(0, start.startOpacity + sign * 0.15 * fraction)); result.append(.gradient(start))

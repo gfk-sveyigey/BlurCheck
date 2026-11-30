@@ -16,9 +16,11 @@ struct ImageImportCard: View {
                     Text(image.hasAlpha ? "含透明通道" : "无透明通道")
                         .font(.caption).foregroundStyle(.secondary)
                 } else {
-                    ContentUnavailableView("点击选择图片", systemImage: "photo.badge.plus",
-                        description: Text("照片图库或文件"))
-                        .frame(maxWidth: .infinity).frame(height: 170)
+                    VStack(spacing: 10) {
+                        Image(systemName: "photo.badge.plus").font(.largeTitle)
+                        Text("点击选择图片").font(.subheadline)
+                        Text("照片或文件").font(.caption).foregroundStyle(.secondary)
+                    }.frame(maxWidth: .infinity).frame(height: 170)
                 }
             }
             .padding().frame(maxWidth: .infinity, alignment: .leading)

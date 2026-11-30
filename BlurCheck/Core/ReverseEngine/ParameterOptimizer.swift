@@ -1,6 +1,7 @@
 import Foundation
 
 struct ReverseSearchConfiguration: Sendable {
+    var enabledEffects = Set(EffectKind.allCases)
     var gaussianRadius: ClosedRange<Float> = 0.25...64
     var alpha: ClosedRange<Float> = 0.02...0.985
     var scalarIterations = 10
@@ -10,10 +11,10 @@ struct ReverseSearchConfiguration: Sendable {
     var smallDifferencePolicy = SmallDifferencePolicy.ignore
 
     var signature: String {
-        "reverse-v8|metrics-v1|support-v1|radius=\(gaussianRadius.lowerBound):\(gaussianRadius.upperBound)|alpha=\(alpha.lowerBound):\(alpha.upperBound)|iterations=\(scalarIterations)|color=\(optimizeColor)|blocks=\(pixelationBlocks.lowerBound):\(pixelationBlocks.upperBound)|smallDiff=\(smallDifferencePolicy.rawValue)|\(joint.signature)"
+        "reverse-v10|effects=\(enabledEffects.map(\.rawValue).sorted().joined(separator: ","))|metrics-v1|support-v1|radius=\(gaussianRadius.lowerBound):\(gaussianRadius.upperBound)|alpha=\(alpha.lowerBound):\(alpha.upperBound)|iterations=\(scalarIterations)|color=\(optimizeColor)|blocks=\(pixelationBlocks.lowerBound):\(pixelationBlocks.upperBound)|smallDiff=\(smallDifferencePolicy.rawValue)|\(joint.signature)"
     }
     var isValid: Bool {
-        joint.isValid && pixelationBlocks.lowerBound >= 2 && pixelationBlocks.upperBound <= 128 &&
+        !enabledEffects.isEmpty && joint.isValid && pixelationBlocks.lowerBound >= 2 && pixelationBlocks.upperBound <= 128 &&
         gaussianRadius.lowerBound.isFinite && gaussianRadius.upperBound.isFinite &&
         gaussianRadius.lowerBound > 0 && gaussianRadius.upperBound <= 512 &&
         alpha.lowerBound.isFinite && alpha.upperBound.isFinite && alpha.lowerBound > 0 && alpha.upperBound < 1 && (0...32).contains(scalarIterations)
@@ -85,7 +86,7 @@ final class CandidateSearch {
                 switch base.parameters {
                 case let .solid(value): color = value; opacity = nil
                 case let .alpha(value, alpha): color = value; opacity = alpha
-                case .gaussian, .pixelation, .gradient: return
+                case .gaussian, .pixelation, .gradient, .gradientBlur: return
                 }
                 let directions: [Float] = [-1, 1]
                 for direction in directions {

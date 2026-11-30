@@ -3,8 +3,9 @@ import SwiftUI
 struct RegionEditorView: View {
     let image: CGImage
     @Binding var selections: [ManualSelection]
-    @State private var newRegionMode: RegionPartitionMode = .whole
-    @State private var selectedID: UUID?
+    @Binding var newRegionMode: RegionPartitionMode
+    @Binding var selectedID: UUID?
+    var isEditing = true
     @State private var gesture: EditingGesture?
     @State private var draft: ManualSelection?
 
@@ -39,12 +40,15 @@ struct RegionEditorView: View {
                         }
                     }
                     .contentShape(Rectangle())
+                    .allowsHitTesting(isEditing)
                     .highPriorityGesture(DragGesture(minimumDistance: 0).onChanged { value in
+                        guard isEditing else { return }
                         if case nil = gesture { begin(at: normalize(value.startLocation, in: geometry.size), size: geometry.size) }
                         if hypot(value.translation.width, value.translation.height) > 2 {
                             update(to: normalize(value.location, in: geometry.size))
                         }
                     }.onEnded { value in
+                        guard isEditing else { gesture = nil; draft = nil; return }
                         if case nil = gesture { begin(at: normalize(value.startLocation, in: geometry.size), size: geometry.size) }
                         if hypot(value.translation.width, value.translation.height) > 2 {
                             update(to: normalize(value.location, in: geometry.size))
@@ -55,43 +59,16 @@ struct RegionEditorView: View {
                         gesture = nil; draft = nil
                     })
             }.aspectRatio(CGFloat(image.width) / CGFloat(image.height), contentMode: .fit)
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("拖动空白处新建矩形；拖动选区移动，拖动角点调整大小。")
-                        .font(.caption).foregroundStyle(.secondary)
-                    Text("新选区：\(newRegionMode.title)").font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer()
-                Menu {
-                    Picker("新选区分析方式", selection: $newRegionMode) {
-                        ForEach(RegionPartitionMode.allCases) { mode in Text(mode.title).tag(mode) }
-                    }
-                } label: { Label("选区设置", systemImage: "slider.horizontal.3") }
-            }
-            ForEach(Array(selections.enumerated()), id: \.element.id) { index, region in
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        Button { selectedID = region.id } label: {
-                            Label("选区 \(index + 1)", systemImage: selectedID == region.id ? "checkmark.circle.fill" : "circle")
-                        }
-                        Spacer()
-                        Menu {
-                            Button("选中此区域", systemImage: "rectangle.dashed") { selectedID = region.id }
-                            Button("删除选区", systemImage: "trash", role: .destructive) {
-                                selections.removeAll { $0.id == region.id }
-                                if selectedID == region.id { selectedID = nil }
-                                gesture = nil; draft = nil
-                            }
-                        } label: { Image(systemName: "ellipsis").frame(minWidth: 44, minHeight: 44).accessibilityLabel("选区 \(index + 1) 操作") }
-                    }.font(.caption)
-                    Picker("选区 \(index + 1) 分析方式", selection: partitionBinding(region.id)) {
-                        ForEach(RegionPartitionMode.allCases) { mode in Text(mode.title).tag(mode) }
-                    }.pickerStyle(.segmented)
-                }
-            }
-            Text("不选区域时自动定位；手动选区默认保持整体，每个选区可独立允许分割。调整后请重新分析。")
+            Text(isEditing ? "拖动空白处新建矩形；拖动选区移动，拖动角点调整大小。分割设置和全部选区管理在右上角“选区设置”中。" : "当前仅预览选区；点击右上角选区图标开始选取。")
                 .font(.caption).foregroundStyle(.secondary)
+            if isEditing, let selectedID {
+                Button("删除当前选区", systemImage: "trash", role: .destructive) {
+                    selections.removeAll { $0.id == selectedID }
+                    self.selectedID = nil; gesture = nil; draft = nil
+                }
+            }
         }
+        .onChange(of: isEditing) { _, _ in gesture = nil; draft = nil }
     }
 
     private func begin(at point: CGPoint, size: CGSize) {
@@ -137,13 +114,6 @@ struct RegionEditorView: View {
     private func apply(_ region: ManualSelection) {
         guard region.isValid, let index = selections.firstIndex(where: { $0.id == region.id }) else { return }
         selections[index] = region
-    }
-
-    private func partitionBinding(_ id: UUID) -> Binding<RegionPartitionMode> {
-        Binding(get: { selections.first(where: { $0.id == id })?.partitionMode ?? .whole }, set: { mode in
-            guard let index = selections.firstIndex(where: { $0.id == id }) else { return }
-            selections[index].partitionMode = mode
-        })
     }
 
     private func normalize(_ point: CGPoint, in size: CGSize) -> CGPoint {

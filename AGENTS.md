@@ -35,7 +35,10 @@ Current bounded search supports up to three layers, multiple ordered effects per
 layer, whole/rectangular layer footprints and group opacity. A layer is never
 restricted to one effect. Preserve every inner effect in fitting and reconstruction. Do not claim arbitrary masks, unlimited layers or global optimality. Gradient
 models currently cover linear/radial two-endpoint premultiplied color/opacity
-interpolation; other gradient curves and spatially varying blur remain TODO.
+interpolation. Gradient blur uses a linear/radial radius field and fixed Gaussian
+scale-space variance interpolation; arbitrary curves and exact variable-kernel
+compatibility remain TODO. Never describe this approximation as uniquely recovered
+processing. Its detector must improve over an evaluated uniform-blur baseline.
 Spatial consistency blocks may share information through initialization; never
 present them as independent held-out confidence calibration.
 

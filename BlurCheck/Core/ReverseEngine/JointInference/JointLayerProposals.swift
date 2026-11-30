@@ -47,6 +47,7 @@ enum JointLayerProposals {
                                     context: JointEvaluation, search: ReverseSearchConfiguration) throws -> [EffectParameters] {
         var result = seeds
         for solid in [false, true] {
+            guard search.enabledEffects.contains(solid ? .solidMask : .alphaMask) else { continue }
             if let overlay = try JointHypotheses.overlayProposal(prefix: prefix, input: context.input,
                 support: context.fitSupport, footprint: footprint, solid: solid, limits: search.alpha) { result.insert(overlay, at: 0) }
         }
@@ -61,6 +62,6 @@ enum JointLayerProposals {
         result.insert(contentsOf: gradients, at: 0)
         var unique = [EffectParameters]()
         for value in result where !unique.contains(value) { unique.append(value) }
-        return unique
+        return unique.filter { search.enabledEffects.contains($0.kind) }
     }
 }

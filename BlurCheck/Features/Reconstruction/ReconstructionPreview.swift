@@ -23,9 +23,15 @@ struct ReconstructionPreview: View {
                 }
                 Text("指标覆盖整张图片；可随时打开图片对比检查局部差别。").font(.caption).foregroundStyle(.secondary)
             } else {
-                Text("实际处理图 · 重建前参考").font(.headline)
-                Image(decorative: actual.normalizedImage, scale: 1).resizable().scaledToFit().accessibilityLabel("实际处理图，尚未生成重建")
-                Text("确认下方方案后，从右上角生成重建；这里暂时显示实际处理图。").font(.caption).foregroundStyle(.secondary)
+                Text(title).font(.headline)
+                if mode == 0 || mode == 1 {
+                    Image(decorative: mode == 0 ? original.normalizedImage : actual.normalizedImage, scale: 1)
+                        .resizable().scaledToFit().accessibilityLabel(title)
+                } else {
+                    ContentUnavailableView(mode == 2 ? "尚未生成重建图" : "尚未生成残差图",
+                        systemImage: "photo",
+                        description: Text("进入页面或修改方案后会自动生成；若已取消，可修改方案以重新生成。"))
+                }
             }
         }
     }

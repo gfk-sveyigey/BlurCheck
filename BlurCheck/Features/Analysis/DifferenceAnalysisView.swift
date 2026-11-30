@@ -7,52 +7,67 @@ struct DifferenceAnalysisView: View {
     let original: ImportedImage
     let processed: ImportedImage
     @StateObject private var model = DifferenceAnalysisModel()
+    @State private var isSelectingRegions = false
+    @State private var showSelectionSettings = false
+    @State private var showEffectSettings = false
+    @State private var newRegionMode: RegionPartitionMode = .whole
+    @State private var selectedID: UUID?
     @State private var selections: [ManualSelection] = []
-    @State private var layer = 0
     @State private var showReconstruction = false
     @State private var confirmClearSelections = false
     @State private var showComparison = false
     @State private var showLocalization = false
+    @State private var showResults = false
     @State private var useOriginalCanvas = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 WorkflowHeader(stage: .analysis)
-                Text("圈定疑似处理范围，或直接从右上角开始自动分析；不需要预先知道效果类型。")
+                Text(isSelectingRegions ? "正在选取选区：拖动新建、移动或调整矩形；再次点击右上角选区图标退出。" : "点击右上角选区图标圈定范围，或从更多菜单开始自动分析；不需要预先知道效果类型。")
                     .font(.callout).foregroundStyle(.secondary)
                 Text(useOriginalCanvas ? "原图 · 分析范围" : "实际处理图 · 分析范围").font(.headline)
-                RegionEditorView(image: useOriginalCanvas ? original.normalizedImage : processed.normalizedImage, selections: $selections)
-                    .disabled(model.isRunning)
+                RegionEditorView(image: useOriginalCanvas ? original.normalizedImage : processed.normalizedImage, selections: $selections, newRegionMode: $newRegionMode, selectedID: $selectedID, isEditing: isSelectingRegions && !model.isRunning)
                 Text(selections.isEmpty ? "未手动圈选：自动定位后推断效果。" : "已选择 \(selections.count) 个逻辑范围：按各自的整体/分割设置分析。")
                     .font(.caption).foregroundStyle(.secondary)
                 Text(analysisPreferences.ignoreSmallDifferences ? "当前忽略微小差异，可在右上角关闭过滤。" : "当前保留微小差异，也可能包含压缩和噪声；证据不足时仍无法确定效果。")
                     .font(.caption).foregroundStyle(.secondary)
+                Text("已启用效果：" + EffectKind.allCases.filter { analysisPreferences.enabledEffects.contains($0) }.map(\.title).joined(separator: "、"))
+                    .font(.caption).foregroundStyle(.secondary)
                 if model.isRunning { ProgressView("正在分析，可在右上角取消…") }
-                if !model.effectResults.isEmpty { EffectResultsView(results: model.effectResults) }
                 if let error = model.error { Text(error).foregroundStyle(.red) }
-                if let result = model.result {
-                    DisclosureGroup("定位辅助与差异图", isExpanded: $showLocalization) {
-                        LocalizationDetailsView(result: result, layer: layer, processed: processed.normalizedImage)
-                    }
-                }
+
             }.padding()
         }
         .navigationTitle("效果分析").navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button {
+                    isSelectingRegions.toggle()
+                } label: {
+                    Image(systemName: isSelectingRegions ? "checkmark.rectangle" : "rectangle.dashed")
+                        .foregroundStyle(isSelectingRegions ? Color.accentColor : Color.primary)
+                }
+                .accessibilityLabel(isSelectingRegions ? "完成选取选区" : "选取选区")
+                .accessibilityValue(isSelectingRegions ? "已开启" : "已关闭")
+                .disabled(model.isRunning)
                 Menu {
                     if model.isRunning {
                         Button("取消分析", systemImage: "xmark.circle") { model.cancel() }
                     } else {
-                        Button("分析效果候选", systemImage: "wand.and.stars") { analyzeEffects() }
-                        Button(selections.isEmpty ? "定位全图变化" : "定位选区变化", systemImage: "viewfinder") {
-                            Task { await model.analyze(original: original, processed: processed, selections: selections, smallDifferencePolicy: analysisPreferences.smallDifferencePolicy) }
-                        }
-                        Button("重建、组合与残差", systemImage: "square.stack.3d.up") { showReconstruction = true }
+                        Button("查看分析结果", systemImage: "list.bullet.rectangle") { showResults = true }
                             .disabled(model.effectResults.isEmpty)
+
+                        Button("分析效果候选", systemImage: "wand.and.stars") { analyzeEffects() }
+                            .disabled(analysisPreferences.enabledEffects.isEmpty)
+                        Button("选区变化", systemImage: "viewfinder") { showLocalization = true }
+                        Button("重建、组合与残差", systemImage: "square.stack.3d.up") { showReconstruction = true }
                     }
                     Section("分析设置") {
+                        Button("选区设置", systemImage: "rectangle.dashed") { showSelectionSettings = true }
+                            .disabled(model.isRunning)
+                        Button("效果分析设置", systemImage: "slider.horizontal.3") { showEffectSettings = true }
+                            .disabled(model.isRunning)
                         Toggle("忽略微小差异", isOn: $analysisPreferences.ignoreSmallDifferences)
                             .disabled(model.isRunning)
                     }
@@ -61,15 +76,6 @@ struct DifferenceAnalysisView: View {
                     Picker("选区底图", selection: $useOriginalCanvas) {
                         Text("实际处理图").tag(false)
                         Text("原图").tag(true)
-                    }
-                    if model.result != nil {
-                        Divider()
-                        Picker("差异显示", selection: $layer) {
-                            Text("差异热力图").tag(0)
-                            Text("处理图与区域").tag(1)
-                        }
-                        Button("将分析区域转为可调选区", systemImage: "rectangle.dashed") { convertRegions() }
-                            .disabled(model.isRunning || (model.result?.regions.isEmpty ?? true))
                     }
                     if !selections.isEmpty {
                         Divider()
@@ -80,25 +86,57 @@ struct DifferenceAnalysisView: View {
             }
         }
         .confirmationDialog("清除全部选区？", isPresented: $confirmClearSelections, titleVisibility: .visible) {
-            Button("清除选区", role: .destructive) { selections = [] }
+            Button("清除选区", role: .destructive) { selections = []; selectedID = nil }
             Button("取消", role: .cancel) { }
         }
         .navigationDestination(isPresented: $showReconstruction) {
-            ReconstructionView(original: original, actual: processed, analyses: model.effectResults)
+            ReconstructionView(original: original, actual: processed, analyses: reconstructionAnalyses)
+        }
+        .navigationDestination(isPresented: $showLocalization) {
+            RegionChangesView(original: original, processed: processed, selections: selections,
+                policy: analysisPreferences.smallDifferencePolicy, model: model) {
+                    convertRegions(); showLocalization = false
+                }
+        }
+        .sheet(isPresented: $showResults) {
+            NavigationStack {
+                ScrollView {
+                    EffectResultsView(results: model.effectResults).padding()
+                }
+                .navigationTitle("分析结果")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { showResults = false } } }
+            }
         }
         .sheet(isPresented: $showComparison) {
             ComparisonView(original: original, processed: processed)
         }
-        .onChange(of: layer) { _, _ in showLocalization = true }
+        .sheet(isPresented: $showSelectionSettings) {
+            SelectionSettingsView(selections: $selections, newRegionMode: $newRegionMode, selectedID: $selectedID)
+        }
+        .sheet(isPresented: $showEffectSettings) { EffectAnalysisSettingsView() }
+        .onChange(of: analysisPreferences.enabledEffects) { _, _ in model.invalidate() }
+        .onChange(of: model.effectResults.count) { _, count in
+            if count > 0 { showResults = true }
+        }
         .onChange(of: analysisPreferences.ignoreSmallDifferences) { _, _ in model.invalidate() }
         .onChange(of: selections) { _, _ in model.invalidate() }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in model.cancel() }
         .onChange(of: scenePhase) { _, phase in if phase != .active { model.cancel() } }
-        .onDisappear { if !showComparison { model.cancel() } }
+        .onDisappear { if !showComparison && !showLocalization { model.cancel() } }
+    }
+
+    private var reconstructionAnalyses: [RegionEffectAnalysis] {
+        if !model.effectResults.isEmpty { return model.effectResults }
+        let region = EffectRegion(bounds: CGRect(x: 0, y: 0, width: original.pixelSize.width, height: original.pixelSize.height))
+        return [RegionEffectAnalysis(region: region, conclusion: .unknown,
+            candidates: [], reason: "尚未进行自动效果分析；这是供手动重建的整图区域，不代表任何识别结果。",
+            evaluatedPixels: 0)]
     }
 
     private func analyzeEffects() {
         let policy = analysisPreferences.smallDifferencePolicy
+        let enabledEffects = analysisPreferences.enabledEffects
         Task {
             // Whole manual regions do not require an automatic localization step.
             if selections.isEmpty && (model.result == nil || model.result?.smallDifferencePolicy != policy) {
@@ -106,7 +144,7 @@ struct DifferenceAnalysisView: View {
                 guard model.result != nil else { return }
             }
             guard !Task.isCancelled else { return }
-            await model.analyzeEffects(original: original, processed: processed, selections: selections, smallDifferencePolicy: policy)
+            await model.analyzeEffects(original: original, processed: processed, selections: selections, smallDifferencePolicy: policy, enabledEffects: enabledEffects)
         }
     }
 

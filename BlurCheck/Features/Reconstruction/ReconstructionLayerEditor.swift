@@ -10,13 +10,17 @@ struct ReconstructionLayerEditor: View {
     let moveDown: () -> Void
     let remove: () -> Void
 
+    @State private var showManualEditor = false
+    @State private var editingIndex: Int?
+
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text("图层 \(number) · \(layer.effects.count) 个效果").font(.subheadline.bold())
                 Spacer()
                 Menu {
-                    Menu("向本层添加效果") {
+                    Button("手动添加效果（含渐变）") { editingIndex = nil; showManualEditor = true }
+                    Menu("从分析候选添加效果") {
                         ForEach(candidates) { candidate in
                             Button(candidate.parameters.kind.title + " · " + candidate.parameters.description + (candidate.supported ? "" : "（未通过检查）")) {
                                 layer.effects += [candidate.parameters]
@@ -36,6 +40,14 @@ struct ReconstructionLayerEditor: View {
                 effectRow(index: index, effect: effect)
             }
         }.padding(10).background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
+        .sheet(isPresented: $showManualEditor) {
+            ManualEffectEditor(initial: editingIndex.flatMap { layer.effects.indices.contains($0) ? layer.effects[$0] : nil }) { parameters in
+                var effects = layer.effects
+                if let index = editingIndex, effects.indices.contains(index) { effects[index] = parameters }
+                else { effects.append(parameters) }
+                layer.effects = effects
+            }
+        }
     }
 
     private func effectRow(index: Int, effect: EffectParameters) -> some View {
@@ -43,6 +55,7 @@ struct ReconstructionLayerEditor: View {
             Text("\(index + 1). \(effect.kind.title) · \(effect.description)").font(.caption)
             Spacer()
             Menu {
+                Button("编辑参数") { editingIndex = index; showManualEditor = true }
                 if index > 0 { Button("上移效果") { reorder(index, to: index - 1) } }
                 if index + 1 < layer.effects.count { Button("下移效果") { reorder(index, to: index + 1) } }
                 if layer.effects.count > 1 {

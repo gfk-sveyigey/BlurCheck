@@ -13,11 +13,11 @@ struct SolidMaskDetector: EffectDetector {
             (actual.highFrequency < 0.000001 || highRatio < 0.2)
         let search = CandidateSearch(input: input, evidence: [
             String(format: "颜色方差 %.6f；边缘 / 高频保留比 %.3f / %.3f", actual.variance, edgeRatio, highRatio),
-            "颜色均值和中位数作为独立种子，再对 RGB 执行有界坐标搜索。"
+            "颜色均值和中位数作为独立种子，再对颜色通道执行有界搜索。"
         ], compatible: compatible)
         for color in try ColorEstimator.seeds(input: input, alpha: 1) { try search.evaluate(.solid(color: color)) }
         guard let initial = search.best else { return [] }
         if configuration.optimizeColor { try search.refineColor() }
-        return search.results(initialError: initial.residuals.combined, description: "encoded sRGB 各通道 0…1；均值/中位数 + 两轮坐标优化。")
+        return search.results(initialError: initial.residuals.combined, description: "标准色域各颜色通道 0…1；均值/中位数 + 两轮坐标优化。")
     }
 }

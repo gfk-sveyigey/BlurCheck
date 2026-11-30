@@ -9,42 +9,51 @@ final class DifferenceAnalysisModel: ObservableObject {
     private let work = AnalysisWork<DifferenceResult>()
     private let effectWork = AnalysisWork<[RegionEffectAnalysis]>()
 
-    func analyze(original: ImportedImage, processed: ImportedImage, selections: [ManualSelection]) async {
+    func analyze(original: ImportedImage, processed: ImportedImage, selections: [ManualSelection], smallDifferencePolicy: SmallDifferencePolicy = .ignore) async {
         guard !isRunning else { return }
         result = nil; effectResults = []; error = nil; isRunning = true
         let originalImage = original.normalizedImage, processedImage = processed.normalizedImage
         defer { isRunning = false }
         do {
             result = try await work.run {
-                try DifferenceEngine.analyze(original: originalImage, processed: processedImage, selections: selections)
+                var configuration = DifferenceConfiguration()
+                configuration.smallDifferencePolicy = smallDifferencePolicy
+                return try DifferenceEngine.analyze(original: originalImage, processed: processedImage, selections: selections, configuration: configuration)
             }
         }
         catch is CancellationError { }
         catch { self.error = error.localizedDescription }
     }
 
-    func analyzeEffects(original: ImportedImage, processed: ImportedImage, selections: [ManualSelection]) async {
+    func analyzeEffects(original: ImportedImage, processed: ImportedImage, selections: [ManualSelection], smallDifferencePolicy: SmallDifferencePolicy = .ignore) async {
         guard !isRunning else { return }
         guard selections.allSatisfy(\.isValid) else { error = DifferenceError.invalidSelection.localizedDescription; return }
-        let regions: [EffectRegion]
-        if selections.isEmpty {
-            regions = result?.regions.map { EffectRegion(id: $0.id, bounds: $0.pixelBounds) } ?? []
-        } else {
-            let width = CGFloat(original.pixelSize.width), height = CGFloat(original.pixelSize.height)
-            regions = selections.map { selection in
-                let xs = selection.vertices.map(\.x), ys = selection.vertices.map(\.y)
-                let bounds = CGRect(x: xs.min()! * width, y: ys.min()! * height,
-                    width: (xs.max()! - xs.min()!) * width, height: (ys.max()! - ys.min()!) * height)
-                return EffectRegion(id: selection.id, bounds: bounds, selection: selection)
-            }
+        let automaticRegions = result?.smallDifferencePolicy == smallDifferencePolicy ? (result?.regions.map(\.effectRegion) ?? []) : []
+        guard !selections.isEmpty || !automaticRegions.isEmpty else {
+            error = result == nil ? "请先定位变化区域，或手动圈选疑似处理范围。" : "未找到足够的变化区域。可以手动圈选疑似处理范围，或检查两张图片是否相同。"
+            return
         }
-        guard !regions.isEmpty else { error = "请先检测变化区域，或绘制手动选区。"; return }
         isRunning = true; error = nil; effectResults = []
         let originalImage = original.normalizedImage, processedImage = processed.normalizedImage
         defer { isRunning = false }
         do {
             effectResults = try await effectWork.run {
-                try ReverseEngine().analyze(original: originalImage, processed: processedImage, regions: regions)
+                let regions: [EffectRegion]
+                if selections.isEmpty {
+                    regions = automaticRegions
+                } else if selections.allSatisfy({ $0.partitionMode == .whole }) {
+                    // Do not threshold or subdivide a manual logical region.
+                    let size = PixelSize(width: originalImage.width, height: originalImage.height)
+                    regions = selections.map { EffectRegion(id: $0.id, bounds: $0.pixelBounds(in: size), selection: $0) }
+                } else {
+                    var configuration = DifferenceConfiguration()
+                    configuration.smallDifferencePolicy = smallDifferencePolicy
+                    let difference = try DifferenceEngine.analyze(original: originalImage, processed: processedImage, selections: selections, configuration: configuration)
+                    regions = difference.regions.map(\.effectRegion)
+                }
+                var configuration = ReverseSearchConfiguration()
+                configuration.smallDifferencePolicy = smallDifferencePolicy
+                return try ReverseEngine(configuration: configuration).analyze(original: originalImage, processed: processedImage, regions: regions)
             }
         } catch is CancellationError { }
         catch { self.error = error.localizedDescription }

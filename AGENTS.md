@@ -26,6 +26,54 @@ Difference visualization is only an aid to localization and evaluation.
 - Prioritize correctness, regression evidence and reproducible evaluation over UI
   expansion. Retain all existing test source files; do not delete failures to get a green build.
 
+## Joint inference
+
+Composite inference must simulate the full ordered model, compare against both
+whole/local single-effect baselines, penalize complexity, and check per-layer
+ablation. User-chosen reconstruction steps alone are not automatic inference.
+Current bounded search supports up to three layers, multiple ordered effects per
+layer, whole/rectangular layer footprints and group opacity. A layer is never
+restricted to one effect. Preserve every inner effect in fitting and reconstruction. Do not claim arbitrary masks, unlimited layers or global optimality. Gradient
+models currently cover linear/radial two-endpoint premultiplied color/opacity
+interpolation; other gradient curves and spatially varying blur remain TODO.
+Spatial consistency blocks may share information through initialization; never
+present them as independent held-out confidence calibration.
+
+## Product flow
+
+The primary flow is import → reverse analysis → reconstruction verification.
+Comparison is an auxiliary modal reachable at every stage, never a mandatory
+step or a launcher of a separate analysis session. Preserve the current scope,
+results and recipe when opening it. Swipe comparison is manipulated on the image,
+without a separate slider. Difference/localization displays remain subordinate
+to effect inference.
+
+## Interface language and editing
+
+App-owned user-facing labels should be Simplified Chinese. Keep machine enum
+values/serialized identifiers stable; use localized display titles instead.
+The selection UI supports rectangles only. A single direct gesture edits them:
+empty-space drag creates, region drag moves, corner drag resizes. Do not add a
+separate adjustment mode or restore polygon UI. Existing core geometry support
+and regression test sources need not be deleted to remove a UI feature.
+
+## Small-difference policy
+
+The user must control whether small differences are suppressed. Keep the unified
+session toggle for both full-image and manual-scope pipelines. Inclusion disables
+amplitude/area prefilters but must not fabricate classifications or remove
+identifiability/evidence/resource constraints. Do not mark equal decoded pixels
+as changed due to floating-point drift. Record the policy in cached results and
+engine/calibration signatures; changing it invalidates prior analysis results.
+
+## Manual analysis scope
+
+A manual selection is a logical region of unknown processing, not an assertion
+that all of its pixels have one known effect. Default to keeping it whole. Only
+subdivide it when the user enables automatic subdivision for that selection.
+Subdivision uses difference features for localization, never as effect inference.
+Preserve polygon clipping and avoid merging across separate manual selections.
+
 ## Validation execution policy
 
 The user explicitly instructed that XCTest must no longer be run. Do not invoke

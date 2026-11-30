@@ -23,6 +23,23 @@ enum EffectRenderer {
             return try AnalysisRaster(image: image)
         case let .pixelation(blockSize, x, y):
             return try PixelationSimulator.render(source: source, bounds: rect, blockSize: blockSize, offsetX: x, offsetY: y)
+        case let .gradient(parameters):
+            guard let crop = source.cropping(to: rect) else { throw DifferenceError.invalidRaster }
+            let raster = try AnalysisRaster(image: crop)
+            var bytes = raster.rgba
+            let coordinate = parameters.geometry.prepared(width: raster.width, height: raster.height)
+            for y in 0..<raster.height {
+                if y % 16 == 0 { try Task.checkCancellation() }
+                for x in 0..<raster.width {
+                    let t = coordinate.value(x: (Float(x) + 0.5) / Float(raster.width), y: (Float(y) + 0.5) / Float(raster.height))
+                    let i = (y * raster.width + x) * 4
+                    for c in 0..<3 {
+                        bytes[i + c] = UInt8((parameters.composite(source: Float(raster.rgba[i + c]) / 255, channel: c, position: t) * 255).rounded())
+                    }
+                    bytes[i + 3] = 255
+                }
+            }
+            return try AnalysisRaster(width: raster.width, height: raster.height, rgba: bytes)
         case let .solid(color): return try mask(source: source, rect: rect, color: color, alpha: 1)
         case let .alpha(color, alpha): return try mask(source: source, rect: rect, color: color, alpha: alpha)
         }

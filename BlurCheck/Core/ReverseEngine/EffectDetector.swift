@@ -11,13 +11,15 @@ struct DetectorInput {
     let region: EffectRegion
     let original: AnalysisRaster
     let processed: AnalysisRaster
+    let observed: AnalysisRaster // Unmodified target crop for geometric joint evaluation.
     let support: [Bool]
     let sampleCount: Int
     let originalFeatures: EffectFeatures
     let processedFeatures: EffectFeatures
     let baseline: ModelResiduals
+    let smallDifferencePolicy: SmallDifferencePolicy
 
-    init(originalImage: CGImage, processedImage: CGImage, region: EffectRegion) throws {
+    init(originalImage: CGImage, processedImage: CGImage, region: EffectRegion, smallDifferencePolicy: SmallDifferencePolicy = .ignore) throws {
         guard originalImage.width == processedImage.width, originalImage.height == processedImage.height else {
             throw DifferenceError.sizeMismatch
         }
@@ -30,9 +32,11 @@ struct DetectorInput {
         guard let a = originalImage.cropping(to: rect), let b = processedImage.cropping(to: rect) else {
             throw DifferenceError.invalidRaster
         }
+        self.smallDifferencePolicy = smallDifferencePolicy
         self.originalImage = originalImage
         self.region = EffectRegion(id: region.id, bounds: rect, selection: region.selection)
         let original = try AnalysisRaster(image: a), observed = try AnalysisRaster(image: b)
+        self.observed = observed
         self.original = original
         var support = [Bool](repeating: false, count: original.width * original.height)
         for y in 0..<original.height {
@@ -46,7 +50,7 @@ struct DetectorInput {
                 // change footprint, rather than assuming that the whole box was processed.
                 var changed: Float = 0
                 for c in 0..<4 { changed = max(changed, abs(Float(original.rgba[i * 4 + c]) - Float(observed.rgba[i * 4 + c])) / 255) }
-                support[i] = inSelection && (region.selection != nil || changed > 0.015)
+                support[i] = inSelection && (region.selection != nil || changed > smallDifferencePolicy.channelThreshold)
             }
         }
         self.support = support
@@ -87,6 +91,6 @@ struct DetectorInput {
             residuals.edge < 0.09 && residuals.structural < 0.18 &&
             residuals.frequency < 0.18 && residuals.texture < 0.25
         return EffectCandidate(parameters: parameters, residuals: residuals,
-            improvementOverOriginal: improvement, evidence: evidence + ["FFT 有效采样块：\(processedFeatures.frequencyPatchCount)"], supported: supported)
+            improvementOverOriginal: improvement, evidence: evidence + ["频域有效采样块：\(processedFeatures.frequencyPatchCount)"], supported: supported)
     }
 }

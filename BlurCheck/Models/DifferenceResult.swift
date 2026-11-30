@@ -13,6 +13,9 @@ struct DetectedRegion: Identifiable, Sendable {
     let pixelBounds: CGRect
     let changedPixelCount: Int // Number of above-threshold pixels in the analysis raster.
     let meanDifference: Float // Uncalibrated feature magnitude; never confidence.
+    var selection: ManualSelection? = nil
+
+    var effectRegion: EffectRegion { EffectRegion(id: id, bounds: pixelBounds, selection: selection) }
 }
 
 struct DifferenceResult: Sendable {
@@ -23,6 +26,14 @@ struct DifferenceResult: Sendable {
     let combined: DifferenceMap
     let regions: [DetectedRegion]
     let heatmap: CGImage
+    var smallDifferencePolicy = SmallDifferencePolicy.ignore
+}
+
+enum RegionPartitionMode: String, CaseIterable, Identifiable, Sendable {
+    case whole
+    case automatic
+    var id: String { rawValue }
+    var title: String { self == .whole ? "保持整体" : "允许自动分割" }
 }
 
 /// Coordinates are normalized to [0, 1], relative to the upright image.
@@ -30,10 +41,12 @@ struct ManualSelection: Identifiable, Equatable, Sendable {
     let id: UUID
     var vertices: [CGPoint]
     var isRectangle: Bool
-    init(id: UUID = UUID(), vertices: [CGPoint], isRectangle: Bool = false) {
+    var partitionMode: RegionPartitionMode
+    init(id: UUID = UUID(), vertices: [CGPoint], isRectangle: Bool = false, partitionMode: RegionPartitionMode = .whole) {
         self.id = id
         self.vertices = vertices
         self.isRectangle = isRectangle
+        self.partitionMode = partitionMode
     }
 
     static func rectangle(from a: CGPoint, to b: CGPoint) -> ManualSelection {
@@ -41,6 +54,14 @@ struct ManualSelection: Identifiable, Equatable, Sendable {
         let y0 = min(a.y, b.y), y1 = max(a.y, b.y)
         return ManualSelection(vertices: [CGPoint(x: x0, y: y0), CGPoint(x: x1, y: y0),
                                           CGPoint(x: x1, y: y1), CGPoint(x: x0, y: y1)], isRectangle: true)
+    }
+
+    func pixelBounds(in size: PixelSize) -> CGRect {
+        let xs = vertices.map(\.x), ys = vertices.map(\.y)
+        guard let minX = xs.min(), let maxX = xs.max(), let minY = ys.min(), let maxY = ys.max() else { return .null }
+        let left = floor(minX * CGFloat(size.width)), top = floor(minY * CGFloat(size.height))
+        return CGRect(x: left, y: top, width: ceil(maxX * CGFloat(size.width)) - left,
+                      height: ceil(maxY * CGFloat(size.height)) - top)
     }
 
     var isValid: Bool {

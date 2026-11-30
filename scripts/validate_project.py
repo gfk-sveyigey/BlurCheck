@@ -32,6 +32,10 @@ assert manifest['NSPrivacyCollectedDataTypes'] == []
 assert manifest['NSPrivacyTrackingDomains'] == []
 assert manifest['NSPrivacyAccessedAPITypes'] == []
 assert str(manifest_path) in project, 'Privacy manifest missing from project'
+info = plistlib.loads(Path('BlurCheck/App/Info.plist').read_bytes())
+assert info['LSSupportsOpeningDocumentsInPlace'] is True
+assert info['CFBundleDocumentTypes'][0]['LSItemContentTypes'] == ['public.image']
+assert 'INFOPLIST_FILE = BlurCheck/App/Info.plist' in project
 assert 'files = (' in project, 'Missing build phases'
 assert re.fullmatch(r'\d+\.\d+\.\d+-alpha\.\d+\n?', Path('VERSION').read_text())
 for name in ('README.md', 'CONTRIBUTING.md', 'LICENSE', 'PRIVACY.md', 'docs/RELEASE_CHECKLIST.md'):

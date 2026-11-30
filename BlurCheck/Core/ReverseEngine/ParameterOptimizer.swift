@@ -6,12 +6,14 @@ struct ReverseSearchConfiguration: Sendable {
     var scalarIterations = 10
     var optimizeColor = true
     var pixelationBlocks: ClosedRange<Int> = 2...64
+    var joint = JointSearchConfiguration()
+    var smallDifferencePolicy = SmallDifferencePolicy.ignore
 
     var signature: String {
-        "reverse-v5|metrics-v1|support-v1|radius=\(gaussianRadius.lowerBound):\(gaussianRadius.upperBound)|alpha=\(alpha.lowerBound):\(alpha.upperBound)|iterations=\(scalarIterations)|color=\(optimizeColor)|blocks=\(pixelationBlocks.lowerBound):\(pixelationBlocks.upperBound)"
+        "reverse-v8|metrics-v1|support-v1|radius=\(gaussianRadius.lowerBound):\(gaussianRadius.upperBound)|alpha=\(alpha.lowerBound):\(alpha.upperBound)|iterations=\(scalarIterations)|color=\(optimizeColor)|blocks=\(pixelationBlocks.lowerBound):\(pixelationBlocks.upperBound)|smallDiff=\(smallDifferencePolicy.rawValue)|\(joint.signature)"
     }
     var isValid: Bool {
-        pixelationBlocks.lowerBound >= 2 && pixelationBlocks.upperBound <= 128 &&
+        joint.isValid && pixelationBlocks.lowerBound >= 2 && pixelationBlocks.upperBound <= 128 &&
         gaussianRadius.lowerBound.isFinite && gaussianRadius.upperBound.isFinite &&
         gaussianRadius.lowerBound > 0 && gaussianRadius.upperBound <= 512 &&
         alpha.lowerBound.isFinite && alpha.upperBound.isFinite && alpha.lowerBound > 0 && alpha.upperBound < 1 && (0...32).contains(scalarIterations)
@@ -83,7 +85,7 @@ final class CandidateSearch {
                 switch base.parameters {
                 case let .solid(value): color = value; opacity = nil
                 case let .alpha(value, alpha): color = value; opacity = alpha
-                case .gaussian, .pixelation: return
+                case .gaussian, .pixelation, .gradient: return
                 }
                 let directions: [Float] = [-1, 1]
                 for direction in directions {

@@ -42,7 +42,7 @@ enum ImageDecoder {
             encodedSize: PixelSize(width: width, height: height),
             pixelSize: PixelSize(width: normalized.width, height: normalized.height),
             exifOrientation: orientation,
-            sourceColorSpace: (cgImage.colorSpace?.name as String?) ?? "Unknown",
+            sourceColorSpace: (cgImage.colorSpace?.name as String?) ?? "未知色彩空间",
             hasAlpha: alpha == .first || alpha == .last || alpha == .premultipliedFirst || alpha == .premultipliedLast || alpha == .alphaOnly,
             normalizedImage: normalized
         )

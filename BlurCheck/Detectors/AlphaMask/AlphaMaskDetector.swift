@@ -39,9 +39,9 @@ struct AlphaMaskDetector: EffectDetector {
         let compatible = correlation > 0.90 && regressionResidual < 0.03 && textureRatio < 1.03 && edgeRatio < 1.03 && frequencyRatio < 1.1
         let limits = configuration.alpha
         let search = CandidateSearch(input: input, evidence: [
-            String(format: "RGB 共享斜率相关系数 %.4f；线性回归残差 %.5f", correlation, regressionResidual),
+            String(format: "颜色通道共享斜率相关系数 %.4f；线性回归残差 %.5f", correlation, regressionResidual),
             String(format: "纹理 / 边缘 / 高频保留比 %.3f / %.3f / %.3f", textureRatio, edgeRatio, frequencyRatio),
-            "均匀 alpha、均匀颜色、encoded sRGB source-over；回归种子 + 有界 alpha 搜索 + RGB 坐标优化。"
+            "均匀不透明度和颜色，在标准色域中逐层合成；回归初值、范围搜索与颜色通道优化。"
         ], compatible: compatible)
         let alphaSeeds: [Float] = [limits.lowerBound, limits.upperBound, estimate,
                                   estimate - 0.05, estimate - 0.02, estimate + 0.02, estimate + 0.05]
@@ -60,7 +60,7 @@ struct AlphaMaskDetector: EffectDetector {
         }
         if configuration.optimizeColor { try search.refineColor() }
         return search.results(initialError: initial.residuals.combined,
-            description: "alpha \(limits.lowerBound)…\(limits.upperBound)；共享斜率种子 + 局部黄金分割；RGB 坐标优化。",
+            description: "不透明度 \(limits.lowerBound)…\(limits.upperBound)；共享斜率种子 + 局部黄金分割；颜色通道优化。",
             scalar: { if case let .alpha(_, alpha) = $0 { return alpha }; return nil }, bounds: limits)
     }
 }

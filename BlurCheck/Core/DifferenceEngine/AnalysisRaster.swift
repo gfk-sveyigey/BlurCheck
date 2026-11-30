@@ -72,7 +72,7 @@ enum DifferenceError: LocalizedError {
         case .sizeMismatch: return "两张图片的像素尺寸必须完全一致，不能通过缩放绕过检查。"
         case .invalidRaster: return "无法创建分析图像，或分析配置超出支持范围。"
         case .tooManyRegions: return "变化区域过于碎片化（超过 1024 个），请缩小手动分析范围。"
-        case .invalidSelection: return "选区无效，请绘制至少三个顶点且有面积的多边形。"
+        case .invalidSelection: return "选区无效，请拖动创建有面积的矩形。"
         }
     }
 }

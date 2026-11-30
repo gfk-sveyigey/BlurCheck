@@ -18,7 +18,7 @@ enum RegionExtractor {
                         configuration: RegionConfiguration = RegionConfiguration()) throws -> [DetectedRegion] {
         guard map.width > 0, map.height > 0, map.width <= Int.max / map.height / 4, map.values.count == map.width * map.height,
               sourceSize.width > 0, sourceSize.height > 0,
-              configuration.threshold > 0, configuration.threshold <= 1,
+              configuration.threshold.isFinite, configuration.threshold >= 0, configuration.threshold <= 1,
               configuration.minimumArea > 0, configuration.mergeGap >= 0 else { throw DifferenceError.invalidRaster }
         guard map.values.allSatisfy({ $0.isFinite && (0...1).contains($0) }) else { throw DifferenceError.invalidRaster }
         let w = map.width, h = map.height
@@ -26,11 +26,11 @@ enum RegionExtractor {
         var components: [Component] = []
         for start in map.values.indices {
             if start % 4096 == 0 { try Task.checkCancellation() }
-            guard !visited[start], map.values[start] >= configuration.threshold else { continue }
+            guard !visited[start], map.values[start] > 0, map.values[start] >= configuration.threshold else { continue }
             var stack = [start]
             var component = Component(x0: start % w, y0: start / w, x1: start % w, y1: start / w, count: 0, sum: 0)
             func eligible(_ x: Int, _ y: Int) -> Bool {
-                !visited[y * w + x] && map.values[y * w + x] >= configuration.threshold
+                !visited[y * w + x] && map.values[y * w + x] > 0 && map.values[y * w + x] >= configuration.threshold
             }
             while let seed = stack.popLast() {
                 try Task.checkCancellation()

@@ -12,7 +12,7 @@ struct GaussianBlurDetector: EffectDetector {
         let textureRetention = b.variance / max(0.000001, a.variance)
         let frequencyRetention = b.highFrequency / max(0.00000001, a.highFrequency)
         let evidence = [String(format: "边缘 / 纹理 / 高频保留比 %.3f / %.3f / %.3f", edgeRetention, textureRetention, frequencyRetention),
-                        "Core Image 原图邻域模拟，粗网格定位后进行有界黄金分割搜索。"]
+                        "在原图邻域模拟模糊，粗网格定位后进行有界黄金分割搜索。"]
         let compatible = edgeRetention < 0.98 && textureRetention < 0.99 && frequencyRetention < 0.98
         let search = CandidateSearch(input: input, evidence: evidence, compatible: compatible)
         let limits = configuration.gaussianRadius
@@ -25,7 +25,7 @@ struct GaussianBlurDetector: EffectDetector {
         let high = index + 1 < coarse.count ? coarse[index + 1] : limits.upperBound
         try search.refineScalar(in: low...high, iterations: configuration.scalarIterations, tolerance: 0.025) { .gaussian(radius: $0) }
         return search.results(initialError: initial.residuals.combined,
-            description: "radius \(limits.lowerBound)…\(limits.upperBound) px；粗网格 + 局部黄金分割；保留最优已评估参数。",
+            description: "模糊半径 \(limits.lowerBound)…\(limits.upperBound) 像素；粗网格 + 局部黄金分割；保留最优已评估参数。",
             scalar: { if case let .gaussian(r) = $0 { return r }; return nil }, bounds: limits)
     }
 }

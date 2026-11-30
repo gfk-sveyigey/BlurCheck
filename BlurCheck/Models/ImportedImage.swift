@@ -4,7 +4,7 @@ import CoreGraphics
 struct PixelSize: Equatable, Sendable, CustomStringConvertible {
     let width: Int
     let height: Int
-    var description: String { "\(width) × \(height) px" }
+    var description: String { "\(width) × \(height) 像素" }
 }
 
 /// The source bytes stay intact; normalized pixels are a separate representation.

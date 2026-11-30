@@ -3,99 +3,122 @@ import UIKit
 
 struct DifferenceAnalysisView: View {
     @Environment(\.scenePhase) private var scenePhase
+    @EnvironmentObject private var analysisPreferences: AnalysisPreferences
     let original: ImportedImage
     let processed: ImportedImage
     @StateObject private var model = DifferenceAnalysisModel()
     @State private var selections: [ManualSelection] = []
     @State private var layer = 0
+    @State private var showReconstruction = false
+    @State private var confirmClearSelections = false
+    @State private var showComparison = false
+    @State private var showLocalization = false
+    @State private var useOriginalCanvas = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Text("差异定位与效果推断分开执行。当前支持 Gaussian Blur、Solid Mask、Alpha Mask 和 Pixelation 候选，不能确定时返回 Unknown。")
+                WorkflowHeader(stage: .analysis)
+                Text("圈定疑似处理范围，或直接从右上角开始自动分析；不需要预先知道效果类型。")
                     .font(.callout).foregroundStyle(.secondary)
-                RegionEditorView(image: original.normalizedImage, selections: $selections)
+                Text(useOriginalCanvas ? "原图 · 分析范围" : "实际处理图 · 分析范围").font(.headline)
+                RegionEditorView(image: useOriginalCanvas ? original.normalizedImage : processed.normalizedImage, selections: $selections)
                     .disabled(model.isRunning)
-                Button {
-                    Task { await model.analyze(original: original, processed: processed, selections: selections) }
-                } label: { Label(selections.isEmpty ? "分析全图差异" : "分析选区差异", systemImage: "viewfinder") }
-                    .buttonStyle(.borderedProminent).disabled(model.isRunning)
-                Button {
-                    Task { await model.analyzeEffects(original: original, processed: processed, selections: selections) }
-                } label: { Label("分析各区域效果候选", systemImage: "wand.and.stars") }
-                    .buttonStyle(.bordered)
-                    .disabled(model.isRunning || (selections.isEmpty && (model.result?.regions.isEmpty ?? true)))
-                if model.isRunning {
-                    ProgressView("正在分析，请稍候；大图参数搜索可能耗时较长…")
-                    Button("取消分析", role: .cancel) { model.cancel() }
-                }
-                if !model.effectResults.isEmpty {
-                    EffectResultsView(results: model.effectResults)
-                    NavigationLink {
-                        ReconstructionView(original: original, actual: processed, analyses: model.effectResults)
-                    } label: { Label("重建、组合与残差对比", systemImage: "square.stack.3d.up") }
-                        .buttonStyle(.borderedProminent).disabled(model.isRunning)
-                }
+                Text(selections.isEmpty ? "未手动圈选：自动定位后推断效果。" : "已选择 \(selections.count) 个逻辑范围：按各自的整体/分割设置分析。")
+                    .font(.caption).foregroundStyle(.secondary)
+                Text(analysisPreferences.ignoreSmallDifferences ? "当前忽略微小差异，可在右上角关闭过滤。" : "当前保留微小差异，也可能包含压缩和噪声；证据不足时仍无法确定效果。")
+                    .font(.caption).foregroundStyle(.secondary)
+                if model.isRunning { ProgressView("正在分析，可在右上角取消…") }
+                if !model.effectResults.isEmpty { EffectResultsView(results: model.effectResults) }
                 if let error = model.error { Text(error).foregroundStyle(.red) }
                 if let result = model.result {
-                    Text("分析栅格 \(result.combined.width) × \(result.combined.height)；原图 \(result.sourceSize.description)")
-                        .font(.caption)
-                    Picker("差异显示", selection: $layer) {
-                        Text("热力图").tag(0)
-                        Text("区域").tag(1)
-                    }.pickerStyle(.segmented)
-                    Image(decorative: layer == 0 ? result.heatmap : processed.normalizedImage, scale: 1)
-                        .resizable().scaledToFit()
-                        .overlay {
-                            GeometryReader { geometry in
-                                ForEach(Array(result.regions.enumerated()), id: \.element.id) { index, region in
-                                    let rect = displayBounds(region.pixelBounds, size: geometry.size, source: result.sourceSize)
-                                    Rectangle().stroke(.cyan, lineWidth: 2)
-                                        .overlay(alignment: .topLeading) {
-                                            Text("\(index + 1)").font(.caption2).padding(2).background(.black).foregroundStyle(.white)
-                                        }
-                                        .frame(width: rect.width, height: rect.height)
-                                        .position(x: rect.midX, y: rect.midY)
-                                }
-                            }
-                        }
-                    Text("热力图固定色标：黑色 0 → 红色 → 黄色 → 白色 1。区域分数为未经校准的差异强度，并非效果概率。")
-                        .font(.caption).foregroundStyle(.secondary)
-                    Text("检测到 \(result.regions.count) 个变化区域").font(.headline)
-                    if !result.regions.isEmpty {
-                        Button("将全部检测区域转为可调选区") {
-                            selections = result.regions.map { region in
-                                let rect = region.pixelBounds
-                                let width = CGFloat(result.sourceSize.width), height = CGFloat(result.sourceSize.height)
-                                return ManualSelection.rectangle(
-                                    from: CGPoint(x: rect.minX / width, y: rect.minY / height),
-                                    to: CGPoint(x: rect.maxX / width, y: rect.maxY / height))
-                            }
-                        }.buttonStyle(.bordered)
-                        Text("转换后在上方选择「调整」，编辑任意选区，再重新分析。")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    ForEach(Array(result.regions.enumerated()), id: \.element.id) { index, region in
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("区域 \(index + 1)").font(.subheadline.bold())
-                            Text("左上 (\(Int(region.pixelBounds.minX)), \(Int(region.pixelBounds.minY))) · \(Int(region.pixelBounds.width)) × \(Int(region.pixelBounds.height)) px")
-                            Text("平均差异强度 \(region.meanDifference, format: .number.precision(.fractionLength(3)))")
-                        }.font(.caption)
+                    DisclosureGroup("定位辅助与差异图", isExpanded: $showLocalization) {
+                        LocalizationDetailsView(result: result, layer: layer, processed: processed.normalizedImage)
                     }
                 }
             }.padding()
         }
-        .navigationTitle("差异分析").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("效果分析").navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    if model.isRunning {
+                        Button("取消分析", systemImage: "xmark.circle") { model.cancel() }
+                    } else {
+                        Button("分析效果候选", systemImage: "wand.and.stars") { analyzeEffects() }
+                        Button(selections.isEmpty ? "定位全图变化" : "定位选区变化", systemImage: "viewfinder") {
+                            Task { await model.analyze(original: original, processed: processed, selections: selections, smallDifferencePolicy: analysisPreferences.smallDifferencePolicy) }
+                        }
+                        Button("重建、组合与残差", systemImage: "square.stack.3d.up") { showReconstruction = true }
+                            .disabled(model.effectResults.isEmpty)
+                    }
+                    Section("分析设置") {
+                        Toggle("忽略微小差异", isOn: $analysisPreferences.ignoreSmallDifferences)
+                            .disabled(model.isRunning)
+                    }
+                    Divider()
+                    Button("打开图片对比", systemImage: "rectangle.split.2x1") { showComparison = true }
+                    Picker("选区底图", selection: $useOriginalCanvas) {
+                        Text("实际处理图").tag(false)
+                        Text("原图").tag(true)
+                    }
+                    if model.result != nil {
+                        Divider()
+                        Picker("差异显示", selection: $layer) {
+                            Text("差异热力图").tag(0)
+                            Text("处理图与区域").tag(1)
+                        }
+                        Button("将分析区域转为可调选区", systemImage: "rectangle.dashed") { convertRegions() }
+                            .disabled(model.isRunning || (model.result?.regions.isEmpty ?? true))
+                    }
+                    if !selections.isEmpty {
+                        Divider()
+                        Button("清除全部选区", systemImage: "trash", role: .destructive) { confirmClearSelections = true }
+                            .disabled(model.isRunning)
+                    }
+                } label: { Image(systemName: "ellipsis.circle").accessibilityLabel("分析与更多操作") }
+            }
+        }
+        .confirmationDialog("清除全部选区？", isPresented: $confirmClearSelections, titleVisibility: .visible) {
+            Button("清除选区", role: .destructive) { selections = [] }
+            Button("取消", role: .cancel) { }
+        }
+        .navigationDestination(isPresented: $showReconstruction) {
+            ReconstructionView(original: original, actual: processed, analyses: model.effectResults)
+        }
+        .sheet(isPresented: $showComparison) {
+            ComparisonView(original: original, processed: processed)
+        }
+        .onChange(of: layer) { _, _ in showLocalization = true }
+        .onChange(of: analysisPreferences.ignoreSmallDifferences) { _, _ in model.invalidate() }
         .onChange(of: selections) { _, _ in model.invalidate() }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in model.cancel() }
         .onChange(of: scenePhase) { _, phase in if phase != .active { model.cancel() } }
-        .onDisappear { model.cancel() }
+        .onDisappear { if !showComparison { model.cancel() } }
     }
 
-    private func displayBounds(_ bounds: CGRect, size: CGSize, source: PixelSize) -> CGRect {
-        CGRect(x: bounds.minX / CGFloat(source.width) * size.width,
-               y: bounds.minY / CGFloat(source.height) * size.height,
-               width: bounds.width / CGFloat(source.width) * size.width,
-               height: bounds.height / CGFloat(source.height) * size.height)
+    private func analyzeEffects() {
+        let policy = analysisPreferences.smallDifferencePolicy
+        Task {
+            // Whole manual regions do not require an automatic localization step.
+            if selections.isEmpty && (model.result == nil || model.result?.smallDifferencePolicy != policy) {
+                await model.analyze(original: original, processed: processed, selections: [], smallDifferencePolicy: policy)
+                guard model.result != nil else { return }
+            }
+            guard !Task.isCancelled else { return }
+            await model.analyzeEffects(original: original, processed: processed, selections: selections, smallDifferencePolicy: policy)
+        }
     }
+
+    private func convertRegions() {
+        guard let result = model.result else { return }
+        selections = result.regions.map { region in
+            if let selection = region.selection, selection.partitionMode == .whole { return selection }
+            let rect = region.pixelBounds
+            let width = CGFloat(result.sourceSize.width), height = CGFloat(result.sourceSize.height)
+            return ManualSelection.rectangle(from: CGPoint(x: rect.minX / width, y: rect.minY / height),
+                to: CGPoint(x: rect.maxX / width, y: rect.maxY / height))
+        }
+    }
+
 }

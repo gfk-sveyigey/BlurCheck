@@ -74,7 +74,7 @@ struct PixelationDetector: EffectDetector {
         for grid in shortlisted {
             let evidence = [String(format: "横纵网格边界与块内差异对比 %.4f", grid.contrast),
                 "检测二维周期边界，使用原图块均值模型和完整网格邻域模拟。",
-                "仅支持方形、轴对齐、整数块网格；中心采样等其他像素化算法可能返回 Unknown。"]
+                "仅支持方形、轴对齐、整数块网格；中心采样等其他像素化算法可能暂时无法确定。"]
             let compatible = grid.contrast > 0.20 && input.processedFeatures.variance < input.originalFeatures.variance * 1.05
             candidates.append(try input.evaluate(.pixelation(blockSize: grid.size, offsetX: grid.x, offsetY: grid.y),
                 evidence: evidence, modelEvidence: compatible))

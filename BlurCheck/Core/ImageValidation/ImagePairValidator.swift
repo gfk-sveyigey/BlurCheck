@@ -7,10 +7,10 @@ enum PairValidation: Equatable {
 
     var message: String {
         switch self {
-        case .missingImages: return "请选择 Original 和 Processed 两张图片。"
+        case .missingImages: return "请选择原图和处理后的图片。"
         case let .sizeMismatch(original, processed):
-            return "图片尺寸不匹配：Original 为 \(original)，Processed 为 \(processed)。请重新选择图片；不会自动缩放。"
-        case .valid: return "像素尺寸一致，可以开始对比。"
+            return "图片尺寸不匹配：原图为 \(original)，处理后的图片为 \(processed)。请重新选择图片；不会自动缩放。"
+        case .valid: return "像素尺寸一致，可以开始分析。"
         }
     }
 }

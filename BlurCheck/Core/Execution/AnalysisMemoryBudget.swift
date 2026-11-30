@@ -22,7 +22,7 @@ enum AnalysisResourceError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case let .memoryBudget(estimate, budget):
-            return "全分辨率任务的缓冲区估算约 \(estimate / 1_048_576) MiB，超过当前预算 \(budget / 1_048_576) MiB。已停止，未自动缩小图片。请使用较小的输入图片。"
+            return "全分辨率任务的缓冲区估算约 \(estimate / 1_048_576) 兆字节，超过当前预算 \(budget / 1_048_576) 兆字节。已停止，未自动缩小图片。请使用较小的输入图片。"
         }
     }
 }

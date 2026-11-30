@@ -70,7 +70,7 @@ enum ConfidenceCalibrator {
             byKind[kind] = bins
         }
         let preliminary = CalibrationModel(schemaVersion: 1, datasetID: datasetID, domain: domain, engineSignature: engineSignature, createdAt: Date(),
-            targetDefinition: "effect kind + radius <= max(0.5px,15%); alpha <=0.04; each RGB channel <=0.04; pixelation block and grid exact",
+            targetDefinition: "effect kind + radius <= max(0.5px,15%); alpha <=0.04; each RGB channel <=0.04; pixelation block and grid exact; gradient angle<=5deg, stops/center<=0.05, radius<=max(0.05,10%), opacity/RGB<=0.04",
             binCount: configuration.binCount, minimumSamples: configuration.minimumSamplesPerBin,
             binsByKind: byKind, validation: [])
         var reports = [CalibrationValidation]()

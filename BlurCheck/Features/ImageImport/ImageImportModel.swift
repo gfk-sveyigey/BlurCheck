@@ -43,6 +43,23 @@ final class ImageImportModel: ObservableObject {
         }
     }
 
+    func loadFile(_ url: URL, into slot: Slot) async {
+        guard !loading else { return }
+        loading = true; cancelled = false; errorMessage = nil
+        defer { loading = false }
+        do {
+            let image = try await decoding.run { try FileImageLoader.load(url) }
+            guard !cancelled else { throw CancellationError() }
+            switch slot {
+            case .original: original = image
+            case .processed: processed = image
+            }
+        } catch is CancellationError {
+        } catch {
+            if !cancelled { errorMessage = error.localizedDescription }
+        }
+    }
+
     func cancel() { cancelled = true; transfer?.cancel(); decoding.cancel() }
     func clear() { cancel(); original = nil; processed = nil; errorMessage = nil }
 

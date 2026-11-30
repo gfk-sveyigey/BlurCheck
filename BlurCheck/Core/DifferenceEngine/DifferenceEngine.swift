@@ -4,6 +4,14 @@ import CoreGraphics
 struct DifferenceConfiguration: Sendable {
     var scaleCount = 3
     var regions = RegionConfiguration()
+    var smallDifferencePolicy = SmallDifferencePolicy.ignore
+
+    var effectiveRegions: RegionConfiguration {
+        guard smallDifferencePolicy == .include else { return regions }
+        var settings = regions
+        settings.threshold = 0; settings.minimumArea = 1
+        return settings
+    }
 }
 
 enum DifferenceEngine {
@@ -56,6 +64,14 @@ enum DifferenceEngine {
             for x in 0..<w {
                 let i = y * w + x
                 combined[i] /= totalWeight
+                // Do not turn SSIM floating-point drift or scale halos on exactly
+                // equal decoded pixels into "micro changes" in inclusion mode.
+                if configuration.smallDifferencePolicy == .include {
+                    let offset = i * 4
+                    if (0..<4).allSatisfy({ original.rgba[offset + $0] == processed.rgba[offset + $0] }) {
+                        combined[i] = 0
+                    }
+                }
                 if !selections.isEmpty {
                     let point = CGPoint(x: (Double(x) + 0.5) / Double(w), y: (Double(y) + 0.5) / Double(h))
                     if !selections.contains(where: { $0.containsValidated(point) }) {
@@ -66,11 +82,11 @@ enum DifferenceEngine {
         }
         let size = sourceSize ?? PixelSize(width: w, height: h)
         let map = DifferenceMap(width: w, height: h, values: combined)
-        let regions = try RegionExtractor.extract(map, sourceSize: size, configuration: configuration.regions)
+        let regions = try RegionPartitioner.regions(map: map, sourceSize: size, selections: selections, configuration: configuration.effectiveRegions)
         return DifferenceResult(sourceSize: size,
             pixel: DifferenceMap(width: w, height: h, values: pixel),
             edge: DifferenceMap(width: w, height: h, values: edge),
             structural: DifferenceMap(width: w, height: h, values: structural), combined: map,
-            regions: regions, heatmap: try HeatmapRenderer.render(map))
+            regions: regions, heatmap: try HeatmapRenderer.render(map), smallDifferencePolicy: configuration.smallDifferencePolicy)
     }
 }

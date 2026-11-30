@@ -17,6 +17,11 @@ struct EffectResultsView: View {
                     }
                     Text("有效分析像素：\(result.evaluatedPixels)").font(.caption)
                     Text(result.reason).font(.callout)
+                    if !result.detectorDiagnostics.isEmpty {
+                        DisclosureGroup("各效果分析依据与未确认原因") {
+                            ForEach(result.detectorDiagnostics, id: \.self) { Text($0).font(.caption) }
+                        }
+                    }
                     if let calibration = result.calibration {
                         Text(String(format: "数据集经验正确率 %.1f%% · 95%% 统计区间 %.1f–%.1f%%",
                             calibration.empiricalAccuracy * 100, calibration.lower95 * 100, calibration.upper95 * 100))

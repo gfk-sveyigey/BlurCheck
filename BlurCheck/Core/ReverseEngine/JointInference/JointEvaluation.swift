@@ -15,6 +15,7 @@ struct JointFit {
 /// these are NOT untouched validation samples or statistical calibration.
 final class JointEvaluation {
     let input: DetectorInput
+    let enabledEffects: Set<EffectKind>
     let configuration: JointSearchConfiguration
     let support: [Bool]
     let fitSupport: [Bool]
@@ -32,7 +33,8 @@ final class JointEvaluation {
         input.smallDifferencePolicy == .include ? min(1, baseline.fit.combined / 0.03) : 1
     }
 
-    init(input: DetectorInput, configuration: JointSearchConfiguration) throws {
+    init(input: DetectorInput, configuration: JointSearchConfiguration, enabledEffects: Set<EffectKind> = Set(EffectKind.allCases)) throws {
+        self.enabledEffects = enabledEffects
         self.input = input; self.configuration = configuration
         let w = input.original.width, h = input.original.height
         var support = [Bool](repeating: false, count: w * h)
@@ -84,7 +86,7 @@ final class JointEvaluation {
     func evaluate(_ steps: [InferredEffectStep]) throws -> JointFit? {
         try Task.checkCancellation()
         guard !steps.isEmpty, steps.count <= configuration.maximumDepth,
-              steps.allSatisfy({ $0.isValid && $0.effects.count <= configuration.maximumEffectsPerLayer }),
+              steps.allSatisfy({ $0.isValid && $0.effects.count <= configuration.maximumEffectsPerLayer && $0.effects.allSatisfy { enabledEffects.contains($0.kind) } }),
               steps.reduce(0, { $0 + $1.effects.count }) <= configuration.maximumTotalEffects else { return nil }
         if let cached = cache.first(where: { $0.steps == steps }) { return cached }
         guard !exhausted else { return nil }

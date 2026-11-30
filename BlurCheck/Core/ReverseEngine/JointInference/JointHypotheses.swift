@@ -14,7 +14,10 @@ enum JointHypotheses {
                     support: input.support, geometry: geometry) { seeds.append(.gradient(estimate.parameters)) }
             }
         }
-        let radii: [Float] = [1, 4, 12]
+        let localRadii = input.blurProfile?.samples.map(\.radius).sorted() ?? []
+        let radii: [Float]
+        if localRadii.isEmpty { radii = [1, 4, 12] }
+        else { radii = [localRadii[0], localRadii[localRadii.count / 2], localRadii[localRadii.count - 1]] }
         for radius in radii {
             let r = min(configuration.gaussianRadius.upperBound, max(configuration.gaussianRadius.lowerBound, radius))
             let value = EffectParameters.gaussian(radius: r)
@@ -32,8 +35,10 @@ enum JointHypotheses {
     }
 
     static func footprints(context: JointEvaluation, singleFits: [JointFit]) throws -> [CGRect?] {
-        var rectangles = [CGRect]()
         let input = context.input, w = input.original.width, h = input.original.height
+        // Blur evidence proposes geometric footprints independently of solid-mask
+        // residuals. The logical user region is retained; these are internal models.
+        var rectangles = blurFootprints(input: input)
         let predictions = [input.original] + (try singleFits.prefix(2).map { try context.render($0.steps) })
         for prediction in predictions {
             try Task.checkCancellation()
@@ -66,6 +71,31 @@ enum JointHypotheses {
             }
         }
         return [nil] + rectangles.prefix(max(0, context.configuration.maximumFootprints - 1)).map(Optional.some)
+    }
+
+    private static func blurFootprints(input: DetectorInput) -> [CGRect] {
+        guard let samples = input.blurProfile?.samples, !samples.isEmpty else { return [] }
+        let columns = min(6, max(1, input.original.width / 16))
+        let rows = min(6, max(1, input.original.height / 16))
+        let sorted = samples.sorted { $0.radius < $1.radius }
+        var groups = [samples]
+        if sorted.count >= 4 {
+            let gaps = (1..<sorted.count).map { ($0, sorted[$0].radius - sorted[$0 - 1].radius) }
+            if let gap = gaps.max(by: { $0.1 < $1.1 }), gap.1 > 2 {
+                groups += [Array(sorted.prefix(gap.0)), Array(sorted.dropFirst(gap.0))]
+            }
+        }
+        var rectangles = [CGRect]()
+        for group in groups where group.count >= 2 {
+            let halfX = 0.5 / CGFloat(columns), halfY = 0.5 / CGFloat(rows)
+            let left = max(0, CGFloat(group.map(\.x).min()!) - halfX)
+            let top = max(0, CGFloat(group.map(\.y).min()!) - halfY)
+            let right = min(1, CGFloat(group.map(\.x).max()!) + halfX)
+            let bottom = min(1, CGFloat(group.map(\.y).max()!) + halfY)
+            let rect = CGRect(x: left, y: top, width: right - left, height: bottom - top)
+            if rect.width * rect.height < 0.95 && !rectangles.contains(rect) { rectangles.append(rect) }
+        }
+        return rectangles
     }
 
     private static func overlap(_ a: CGRect, _ b: CGRect) -> CGFloat {

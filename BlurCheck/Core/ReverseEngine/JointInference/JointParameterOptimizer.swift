@@ -19,7 +19,7 @@ enum JointParameterOptimizer {
                             let geometries = [gradient.geometry] + GradientEstimator.nearby(gradient.geometry, scale: fraction)
                             for geometry in geometries.reversed() {
                                 if let proposal = try GradientEstimator.estimate(original: prefix, actual: context.input.observed,
-                                    support: context.fitSupport, geometry: geometry, footprint: layer.footprint) {
+                                    support: context.fitSupport, geometry: geometry, footprint: layer.footprint, curve: gradient.curve) {
                                     proposals.insert(.gradient(proposal.parameters), at: 0)
                                 }
                             }
@@ -76,6 +76,13 @@ enum JointParameterOptimizer {
         case let .gradientBlur(blur):
             result += blur.variants(scale: fraction, maximum: search.gaussianRadius.upperBound).map { .gradientBlur($0) }
         case let .gradient(gradient):
+            if gradient.curve.kind == .power {
+                for sign in [Float(-1), Float(1)] {
+                    var value = gradient
+                    value.curve.exponent = min(10, max(0.1, value.curve.exponent + sign * 0.5 * fraction))
+                    result.append(.gradient(value))
+                }
+            }
             for sign in [Float(-1), Float(1)] {
                 var start = gradient; start.startOpacity = min(1, max(0, start.startOpacity + sign * 0.15 * fraction)); result.append(.gradient(start))
                 var end = gradient; end.endOpacity = min(1, max(0, end.endOpacity + sign * 0.15 * fraction)); result.append(.gradient(end))

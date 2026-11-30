@@ -36,6 +36,7 @@ struct ReconstructionLayerEditor: View {
             }
             Text(String(format: "图层不透明度 %.3f；", layer.opacity) + (layer.footprint == nil ? "作用于整个选区" : "作用于推断的内部矩形"))
                 .font(.caption).foregroundStyle(.secondary)
+            NumericParameterControl(title: "图层不透明度", value: $layer.opacity, range: 0.02...1)
             ForEach(Array(layer.effects.enumerated()), id: \.offset) { index, effect in
                 effectRow(index: index, effect: effect)
             }

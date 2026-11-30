@@ -51,14 +51,16 @@ struct GradientMaskParameters: Equatable, Sendable {
     var endColor: EffectColor
     var startOpacity: Float
     var endOpacity: Float
+    var curve = GradientCurve()
 
     var isValid: Bool {
-        geometry.isValid && [startOpacity, endOpacity].allSatisfy { $0.isFinite && (0...1).contains($0) } &&
+        geometry.isValid && curve.isValid && [startOpacity, endOpacity].allSatisfy { $0.isFinite && (0...1).contains($0) } &&
             (startColor.components + endColor.components).allSatisfy { $0.isFinite && (0...1).contains($0) }
     }
 
     /// Premultiplied endpoint interpolation: color and opacity may both vary.
-    func composite(source: Float, channel: Int, position t: Float) -> Float {
+    func composite(source: Float, channel: Int, position: Float) -> Float {
+        let t = curve.value(at: position)
         let opacity = (1 - t) * startOpacity + t * endOpacity
         let color = (1 - t) * startOpacity * startColor.component(channel) + t * endOpacity * endColor.component(channel)
         return min(1, max(0, source * (1 - opacity) + color))
@@ -71,7 +73,7 @@ struct GradientMaskParameters: Equatable, Sendable {
     var description: String {
         let start = startOpacity < 0.01 ? "起点近透明，颜色不可可靠辨识" : "起点" + startColor.description
         let end = endOpacity < 0.01 ? "终点近透明，颜色不可可靠辨识" : "终点" + endColor.description
-        return geometry.description + String(format: "；不透明度 %.3f → %.3f；", startOpacity, endOpacity) + start + "；" + end
+        return geometry.description + "；曲线：" + curve.description + String(format: "；不透明度 %.3f → %.3f；", startOpacity, endOpacity) + start + "；" + end
     }
 }
 

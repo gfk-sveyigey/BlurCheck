@@ -17,6 +17,8 @@ struct DetectorInput {
     let originalFeatures: EffectFeatures
     let processedFeatures: EffectFeatures
     let baseline: ModelResiduals
+    var blurProfile: BlurScaleProfile? = nil
+    var uniformBlurCandidates: [EffectCandidate]? = nil
     let smallDifferencePolicy: SmallDifferencePolicy
 
     init(originalImage: CGImage, processedImage: CGImage, region: EffectRegion, smallDifferencePolicy: SmallDifferencePolicy = .ignore) throws {
@@ -46,15 +48,14 @@ struct DetectorInput {
                 let point = CGPoint(x: (rect.minX + CGFloat(x) + 0.5) / CGFloat(originalImage.width),
                                     y: (rect.minY + CGFloat(y) + 0.5) / CGFloat(originalImage.height))
                 let inSelection = region.selection?.containsValidated(point) ?? true
-                // Auto bounding boxes can contain unchanged pixels. Preserve the measured
-                // change footprint, rather than assuming that the whole box was processed.
-                var changed: Float = 0
-                for c in 0..<4 { changed = max(changed, abs(Float(original.rgba[i * 4 + c]) - Float(observed.rgba[i * 4 + c])) / 255) }
-                support[i] = inSelection && (region.selection != nil || changed > smallDifferencePolicy.channelThreshold)
+                // The complete geometric scope is evidence, including low-change
+                // pixels. Target-derived holes destroy blur/FFT neighborhoods and
+                // bias fitting toward an opaque fill. Thresholds localize only.
+                support[i] = inSelection
             }
         }
         self.support = support
-        // Features at a polygon/change-footprint boundary must see the same
+        // Features at a manual polygon boundary must see the same
         // untouched context on both sides, rather than other unselected effects.
         var bytes = observed.rgba
         for i in support.indices where !support[i] {
@@ -87,10 +88,9 @@ struct DetectorInput {
                                                    support: support, actualFeatures: processedFeatures)
         let improvement = 1 - residuals.combined / max(0.000001, baseline.combined)
         // Conservative engineering thresholds; these are not dataset-calibrated confidence.
-        let supported = modelEvidence && processedFeatures.frequencyPatchCount > 0 && originalFeatures.frequencyPatchCount > 0 && improvement > 0.30 && residuals.mae < 0.045 &&
-            residuals.edge < 0.09 && residuals.structural < 0.18 &&
-            residuals.frequency < 0.18 && residuals.texture < 0.25
+        let supported = ModelAcceptance.supports(residuals: residuals, baseline: baseline,
+            modelEvidence: modelEvidence)
         return EffectCandidate(parameters: parameters, residuals: residuals,
-            improvementOverOriginal: improvement, evidence: evidence + ["频域有效采样块：\(processedFeatures.frequencyPatchCount)"], supported: supported)
+            improvementOverOriginal: improvement, evidence: evidence + ["频域有效采样块：\(processedFeatures.frequencyPatchCount)；无频域块时不将频率零值视为支持证据"], supported: supported)
     }
 }

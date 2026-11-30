@@ -17,6 +17,7 @@ struct ManualEffectEditor: View {
     @State private var endBlue: Float = 1
     @State private var opacity: Float = 0.5
     @State private var endOpacity: Float = 0
+    @State private var curve = GradientCurve()
     @State private var radial = false
     @State private var angle: Float = 0
     @State private var start: Float = 0
@@ -36,11 +37,11 @@ struct ManualEffectEditor: View {
         case .pixelation: return .pixelation(blockSize: blockSize, offsetX: min(offsetX, blockSize - 1), offsetY: min(offsetY, blockSize - 1))
         case .gradientBlur:
             let geometry: GradientGeometry = radial ? .radial(center: CGPoint(x: CGFloat(centerX), y: CGFloat(centerY)), radius: gradientRadius) : .linear(angle: angle * .pi / 180, start: start, end: end)
-            return .gradientBlur(GradientBlurParameters(geometry: geometry, startRadius: radius, endRadius: endRadius))
+            return .gradientBlur(GradientBlurParameters(geometry: geometry, startRadius: radius, endRadius: endRadius, curve: curve))
         case .gradientMask:
             let geometry: GradientGeometry = radial ? .radial(center: CGPoint(x: CGFloat(centerX), y: CGFloat(centerY)), radius: gradientRadius) : .linear(angle: angle * .pi / 180, start: start, end: end)
             return .gradient(GradientMaskParameters(geometry: geometry, startColor: color,
-                endColor: EffectColor(red: endRed, green: endGreen, blue: endBlue), startOpacity: opacity, endOpacity: endOpacity))
+                endColor: EffectColor(red: endRed, green: endGreen, blue: endBlue), startOpacity: opacity, endOpacity: endOpacity, curve: curve))
         }
     }
 
@@ -81,6 +82,15 @@ struct ManualEffectEditor: View {
                     }
                 }
                 if kind == .gradientMask || kind == .gradientBlur {
+                    Section("渐变曲线") {
+                        Picker("曲线", selection: $curve.kind) {
+                            ForEach(GradientCurveKind.allCases) { Text($0.title).tag($0) }
+                        }
+                        if curve.kind == .power { value("幂指数", $curve.exponent, 0.1...10) }
+                        GradientCurvePreview(curve: curve)
+                        Text("曲线控制位置到颜色、不透明度或模糊半径的变化速度；两端值保持不变。")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                     Section("渐变形状") {
                         Toggle("径向渐变", isOn: $radial)
                         if radial {
@@ -91,7 +101,7 @@ struct ManualEffectEditor: View {
                             value("起点位置", $start); value("终点位置", $end)
                             if end - start < 0.001 { Text("终点必须大于起点。 ").foregroundStyle(.red) }
                         }
-                        Text("支持线性及径向的位置变化；不支持任意曲线或多色标。")
+                        Text("支持直线或径向几何及所选曲线；暂不支持自由控制点和多色标。")
                     }
                 }
             }
@@ -106,10 +116,7 @@ struct ManualEffectEditor: View {
     }
 
     private func value(_ title: String, _ binding: Binding<Float>, _ range: ClosedRange<Float> = 0...1) -> some View {
-        VStack(alignment: .leading) {
-            Text(title + String(format: "：%.3f", binding.wrappedValue))
-            Slider(value: binding, in: range)
-        }
+        NumericParameterControl(title: title, value: binding, range: range)
     }
     private func loadColor(_ color: EffectColor) { red = color.red; green = color.green; blue = color.blue }
     private func load() {
@@ -121,9 +128,10 @@ struct ManualEffectEditor: View {
         case let .alpha(c, a): loadColor(c); opacity = a
         case let .pixelation(size, x, y): blockSize = size; offsetX = x; offsetY = y
         case let .gradientBlur(p):
-            radius = p.startRadius; endRadius = p.endRadius
+            radius = p.startRadius; endRadius = p.endRadius; curve = p.curve
             loadGeometry(p.geometry)
         case let .gradient(p):
+            curve = p.curve
             loadColor(p.startColor); opacity = p.startOpacity; endOpacity = p.endOpacity
             endRed = p.endColor.red; endGreen = p.endColor.green; endBlue = p.endColor.blue
             loadGeometry(p.geometry)

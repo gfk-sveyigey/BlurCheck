@@ -24,8 +24,8 @@ enum GradientEstimator {
     }
 
     static func estimate(original: AnalysisRaster, actual: AnalysisRaster, support: [Bool], geometry: GradientGeometry,
-                         footprint: CGRect? = nil) throws -> GradientEstimate? {
-        guard geometry.isValid, original.width == actual.width, original.height == actual.height,
+                         footprint: CGRect? = nil, curve: GradientCurve = GradientCurve()) throws -> GradientEstimate? {
+        guard geometry.isValid, curve.isValid, original.width == actual.width, original.height == actual.height,
               support.count == original.width * original.height else { return nil }
         let frame = CGRect(x: 0, y: 0, width: original.width, height: original.height)
         let area = footprint.map { CGRect(x: $0.minX * CGFloat(original.width), y: $0.minY * CGFloat(original.height),
@@ -47,8 +47,9 @@ enum GradientEstimator {
                 let x = Int(area.minX) + min(Int(area.width) - 1, Int((Double(column) + 0.5) * Double(area.width) / Double(columns)))
                 let i = y * original.width + x
                 guard support[i] else { continue }
-                let t = coordinate.value(x: Float((CGFloat(x) - area.minX + 0.5) / area.width), y: Float((CGFloat(y) - area.minY + 0.5) / area.height))
-                samples.append((i, t)); tSum += Double(t); ttSum += Double(t * t)
+                let position = coordinate.value(x: Float((CGFloat(x) - area.minX + 0.5) / area.width), y: Float((CGFloat(y) - area.minY + 0.5) / area.height))
+                let t = curve.value(at: position)
+                samples.append((i, position)); tSum += Double(t); ttSum += Double(t * t)
                 for c in 0..<3 {
                     let source = Double(original.rgba[i * 4 + c]) / 255
                     let target = Double(actual.rgba[i * 4 + c]) / 255 - source
@@ -80,7 +81,7 @@ enum GradientEstimator {
         }
         let parameters = GradientMaskParameters(geometry: geometry,
             startColor: EffectColor(red: c0[0], green: c0[1], blue: c0[2]), endColor: EffectColor(red: c1[0], green: c1[1], blue: c1[2]),
-            startOpacity: start, endOpacity: end)
+            startOpacity: start, endOpacity: end, curve: curve)
         var error: Double = 0
         for (i, t) in samples { for c in 0..<3 {
             error += Double(abs(parameters.composite(source: Float(original.rgba[i * 4 + c]) / 255, channel: c, position: t) - Float(actual.rgba[i * 4 + c]) / 255)) / (3 * n)

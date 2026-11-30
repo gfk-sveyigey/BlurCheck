@@ -13,10 +13,9 @@ enum JointInferenceEngine {
         } catch is AnalysisResourceError {
             return report("联合推断需要完整图像上下文，当前资源预算不足；仅保留单效果候选，未执行联合搜索。")
         }
-        let context = try JointEvaluation(input: input, configuration: settings)
-        guard context.fitSupport.filter({ $0 }).count >= 32, context.validationSupport.filter({ $0 }).count >= 16,
-              context.fitFeatures.frequencyPatchCount > 0, context.validationFeatures.frequencyPatchCount > 0 else {
-            return report("联合推断的拟合/空间复核像素或频域证据不足，不能确认叠加。")
+        let context = try JointEvaluation(input: input, configuration: settings, enabledEffects: search.enabledEffects)
+        guard context.fitSupport.filter({ $0 }).count >= 32, context.validationSupport.filter({ $0 }).count >= 16 else {
+            return report("联合推断的拟合/空间复核像素不足，不能确认叠加。")
         }
         guard context.baseline.fit.mae > 0 || context.baseline.validation.mae > 0 else {
             return report("所选范围内没有可建模的颜色变化，未追加效果层。")
@@ -44,14 +43,18 @@ enum JointInferenceEngine {
         // beat only a deliberately weak whole-region single-effect baseline.
         for footprint in footprints.dropFirst() {
             for solid in [false, true] {
+                guard search.enabledEffects.contains(solid ? .solidMask : .alphaMask) else { continue }
                 if let overlay = try JointHypotheses.overlayProposal(prefix: input.original, input: input,
                     support: context.fitSupport, footprint: footprint, solid: solid, limits: search.alpha),
                    let fit = try context.evaluate([InferredEffectStep(parameters: overlay, footprint: footprint)]) { starts.append(fit) }
             }
         }
         let singleOptimizationLimit = Int(Float(settings.maximumEvaluations) * 0.20)
-        for seed in diverse(starts, width: 2) {
-            starts.append(try JointParameterOptimizer.optimize(seed, context: context, search: search, evaluationLimit: singleOptimizationLimit))
+        let singleSeeds = diverse(starts, width: 2)
+        for (index, seed) in singleSeeds.enumerated() {
+            let remaining = max(0, singleOptimizationLimit - context.evaluations)
+            let limit = context.evaluations + remaining / (singleSeeds.count - index)
+            starts.append(try JointParameterOptimizer.optimize(seed, context: context, search: search, evaluationLimit: limit))
         }
         let bestSingle = starts.min(by: { $0.objective < $1.objective })!
         var beam = diverse(starts, width: settings.beamWidth)
@@ -81,8 +84,11 @@ enum JointInferenceEngine {
             expanded.sort { $0.objective < $1.objective }
             let optimizationLimit = Int(Float(settings.maximumEvaluations) * (0.20 + 0.65 * generation / generationCount))
             var optimized = Array(expanded.prefix(settings.beamWidth))
-            for initial in diverse(expanded, width: 2) {
-                let best = try JointParameterOptimizer.optimize(initial, context: context, search: search, evaluationLimit: optimizationLimit)
+            let refinementSeeds = diverse(expanded, width: 2)
+            for (index, initial) in refinementSeeds.enumerated() {
+                let remaining = max(0, optimizationLimit - context.evaluations)
+                let limit = context.evaluations + remaining / (refinementSeeds.count - index)
+                let best = try JointParameterOptimizer.optimize(initial, context: context, search: search, evaluationLimit: limit)
                 if context.evaluations >= optimizationLimit { stageBudgetLimited = true }
                 optimized.append(best)
                 initialErrors[key(best.steps)] = initial.fit.combined
@@ -156,7 +162,7 @@ enum JointInferenceEngine {
         JointSearchReport(candidates: [], evaluations: 0, budgetExhausted: false, message: message)
     }
     private static func acceptable(_ error: ModelResiduals) -> Bool {
-        error.mae < 0.045 && error.edge < 0.09 && error.structural < 0.18 && error.texture < 0.25 && error.frequency < 0.18
+        ModelAcceptance.acceptable(error)
     }
     private static func diverse(_ fits: [JointFit], width: Int) -> [JointFit] {
         let sorted = fits.sorted { $0.objective < $1.objective }

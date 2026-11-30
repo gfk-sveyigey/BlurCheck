@@ -10,7 +10,11 @@ struct ReconstructionPreview: View {
         VStack(alignment: .leading, spacing: 12) {
             if let result {
                 Text(title).font(.headline)
-                Image(decorative: image(result), scale: 1).resizable().scaledToFit().accessibilityLabel(title)
+                if mode == 3 {
+                    ResidualInspectionImage(original: original.normalizedImage, actual: actual.normalizedImage, result: result)
+                } else {
+                    Image(decorative: image(result), scale: 1).resizable().scaledToFit().accessibilityLabel(title)
+                }
                 Text(String(format: "重建 平均绝对误差 %.5f · 均方误差 %.6f · 结构相似度 %.5f · 边缘残差 %.5f",
                     result.metrics.mae, result.metrics.mse, result.metrics.ssim, result.metrics.edge))
                     .font(.caption.monospacedDigit())

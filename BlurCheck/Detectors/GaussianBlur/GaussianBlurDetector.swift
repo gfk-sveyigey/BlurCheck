@@ -6,18 +6,22 @@ struct GaussianBlurDetector: EffectDetector {
 
     func candidates(for input: DetectorInput) throws -> [EffectCandidate] {
         guard configuration.isValid else { throw DifferenceError.invalidRaster }
-        let a = input.originalFeatures, b = input.processedFeatures
-        guard a.variance > 0.00005, a.meanEdge > 0.002, a.highFrequency > 0.00000001 else { return [] }
-        let edgeRetention = b.meanEdge / max(0.000001, a.meanEdge)
-        let textureRetention = b.variance / max(0.000001, a.variance)
-        let frequencyRetention = b.highFrequency / max(0.00000001, a.highFrequency)
-        let evidence = [String(format: "边缘 / 纹理 / 高频保留比 %.3f / %.3f / %.3f", edgeRetention, textureRetention, frequencyRetention),
-                        "在原图邻域模拟模糊，粗网格定位后进行有界黄金分割搜索。"]
-        let compatible = edgeRetention < 0.98 && textureRetention < 0.99 && frequencyRetention < 0.98
-        let search = CandidateSearch(input: input, evidence: evidence, compatible: compatible)
+        let a = input.originalFeatures
+        guard a.variance > 0.00005, a.meanEdge > 0.002 else { return [] }
+        let profile: BlurScaleProfile
+        if let cached = input.blurProfile { profile = cached }
+        else { profile = try BlurScaleProfile.estimate(input: input, limits: configuration.gaussianRadius) }
+        let evidence = ["分块执行已知原图的高斯尺度拟合；共享颜色斜率和通道偏置用稳健回归消去，仅用于初始化半径。",
+                        "候选最终不应用隐式颜色修正，按真实高斯渲染进行颜色、边缘、结构、纹理与频率评价。",
+                        "局部可辨识模糊块：\(profile.samples.count)；已评估尺度：\(profile.evaluatedScales)"]
+        let search = CandidateSearch(input: input, evidence: evidence, compatible: !profile.samples.isEmpty)
         let limits = configuration.gaussianRadius
-        let grid: [Float] = [0.25, 0.5, 1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64]
-        let coarse = Array(Set(grid.filter { limits.contains($0) } + [limits.lowerBound, limits.upperBound])).sorted()
+        let localRadii = profile.samples.map(\.radius).filter { limits.contains($0) }.sorted()
+        var proposedRadii = profile.uniformRadii
+        if !localRadii.isEmpty {
+            for index in [0, localRadii.count / 2, localRadii.count - 1] { proposedRadii.append(localRadii[index]) }
+        }
+        let coarse = Array(Set(proposedRadii)).filter { limits.contains($0) }.sorted()
         for radius in coarse { try search.evaluate(.gaussian(radius: radius)) }
         guard let initial = search.best, case let .gaussian(radius) = initial.parameters,
               let index = coarse.firstIndex(of: radius) else { return [] }
@@ -25,7 +29,7 @@ struct GaussianBlurDetector: EffectDetector {
         let high = index + 1 < coarse.count ? coarse[index + 1] : limits.upperBound
         try search.refineScalar(in: low...high, iterations: configuration.scalarIterations, tolerance: 0.025) { .gaussian(radius: $0) }
         return search.results(initialError: initial.residuals.combined,
-            description: "模糊半径 \(limits.lowerBound)…\(limits.upperBound) 像素；粗网格 + 局部黄金分割；保留最优已评估参数。",
+            description: "模糊半径 \(limits.lowerBound)…\(limits.upperBound) 像素；稳健局部尺度初始化 + 有界黄金分割；保留最优已评估参数。",
             scalar: { if case let .gaussian(r) = $0 { return r }; return nil }, bounds: limits)
     }
 }

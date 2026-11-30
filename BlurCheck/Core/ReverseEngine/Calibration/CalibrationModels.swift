@@ -20,14 +20,17 @@ struct CalibrationRecord: Codable, Sendable {
         case let (.pixelation(size, x, y), .pixelation(expectedSize, ex, ey)):
             return size == expectedSize && x == ex && y == ey
         case let (.gradientBlur(a), .gradientBlur(b)):
-            return geometryMatches(a.geometry, b.geometry) && abs(a.startRadius - b.startRadius) <= max(0.5, b.startRadius * 0.15) && abs(a.endRadius - b.endRadius) <= max(0.5, b.endRadius * 0.15)
+            return curveMatches(a.curve, b.curve) && geometryMatches(a.geometry, b.geometry) && abs(a.startRadius - b.startRadius) <= max(0.5, b.startRadius * 0.15) && abs(a.endRadius - b.endRadius) <= max(0.5, b.endRadius * 0.15)
         case let (.gradient(a), .gradient(b)):
-            return geometryMatches(a.geometry, b.geometry) && abs(a.startOpacity - b.startOpacity) <= 0.04 && abs(a.endOpacity - b.endOpacity) <= 0.04 &&
+            return curveMatches(a.curve, b.curve) && geometryMatches(a.geometry, b.geometry) && abs(a.startOpacity - b.startOpacity) <= 0.04 && abs(a.endOpacity - b.endOpacity) <= 0.04 &&
                 (b.startOpacity < 0.01 || colorMatches(a.startColor, b.startColor)) && (b.endOpacity < 0.01 || colorMatches(a.endColor, b.endColor))
         case let (.solid(a), .solid(b)): return colorMatches(a, b)
         case let (.alpha(a, alpha), .alpha(b, expected)): return colorMatches(a, b) && abs(alpha - expected) <= 0.04
         default: return false
         }
+    }
+    private static func curveMatches(_ a: GradientCurve, _ b: GradientCurve) -> Bool {
+        (0...20).allSatisfy { abs(a.value(at: Float($0) / 20) - b.value(at: Float($0) / 20)) <= 0.04 }
     }
     private static func geometryMatches(_ a: GradientGeometry, _ b: GradientGeometry) -> Bool {
         switch (a, b) {

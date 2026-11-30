@@ -23,7 +23,7 @@ struct ReverseEngine {
         var results = [RegionEffectAnalysis]()
         for region in regions {
             try Task.checkCancellation()
-            let input = try DetectorInput(originalImage: original, processedImage: processed, region: region, smallDifferencePolicy: configuration.smallDifferencePolicy)
+            var input = try DetectorInput(originalImage: original, processedImage: processed, region: region, smallDifferencePolicy: configuration.smallDifferencePolicy)
             if input.sampleCount < 16 {
                 results.append(unknown(input, reason: "有效变化像素少于 16，无法可靠识别。")); continue
             }
@@ -36,8 +36,21 @@ struct ReverseEngine {
             if configuration.smallDifferencePolicy.ignoresSmallDifferences && input.baseline.mae < configuration.smallDifferencePolicy.meanDifferenceThreshold {
                 results.append(unknown(input, reason: "变化过小，可能是量化、轻微噪声或压缩，无法确认效果。")); continue
             }
+            if configuration.enabledEffects.contains(.gaussianBlur) || configuration.enabledEffects.contains(.gradientBlur) {
+                input.blurProfile = try BlurScaleProfile.estimate(input: input, limits: configuration.gaussianRadius)
+            }
             var candidates = [EffectCandidate]()
-            for detector in detectors { candidates += try detector.candidates(for: input) }
+            var diagnostics = [String]()
+            for detector in detectors {
+                let evaluated = try detector.candidates(for: input)
+                if detector.kind == .gaussianBlur { input.uniformBlurCandidates = evaluated }
+                candidates += evaluated
+                if evaluated.isEmpty {
+                    diagnostics.append(detector.kind.title + "：没有可评估候选；局部样本、可辨识性或模型参数求解条件不足。")
+                } else if let best = evaluated.min(by: { $0.residuals.combined < $1.residuals.combined }), !evaluated.contains(where: \.supported) {
+                    diagnostics.append(detector.kind.title + "：" + ModelAcceptance.rejectionSummary(candidate: best))
+                } else { diagnostics.append(detector.kind.title + "：存在满足模型检查的候选。") }
+            }
             candidates.sort { $0.residuals.combined < $1.residuals.combined }
             let supported = candidates.filter(\.supported)
             var conclusion: EffectConclusion
@@ -87,6 +100,7 @@ struct ReverseEngine {
             if conclusion == .unknown { reason += " " + joint.message }
             var result = RegionEffectAnalysis(region: input.region, conclusion: conclusion, candidates: candidates,
                 reason: reason, evaluatedPixels: input.sampleCount)
+            result.detectorDiagnostics = diagnostics
             result.jointSearch = joint
             if case let .candidate(kind) = conclusion,
                let best = supported.first(where: { $0.parameters.kind == kind }) {

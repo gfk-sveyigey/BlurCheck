@@ -5,13 +5,15 @@ struct ReconstructionPreview: View {
     let actual: ImportedImage
     let result: ReconstructionResult?
     let mode: Int
+    @State private var residualMethod = ResidualMethod.rgbaMAE
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if let result {
                 Text(title).font(.headline)
                 if mode == 3 {
-                    ResidualInspectionImage(original: original.normalizedImage, actual: actual.normalizedImage, result: result)
+                    ResidualMapView(original: original.normalizedImage, actual: actual.normalizedImage, result: result, method: $residualMethod)
+                        .id(ObjectIdentifier(result.image))
                 } else {
                     Image(decorative: image(result), scale: 1).resizable().scaledToFit().accessibilityLabel(title)
                 }
@@ -21,10 +23,6 @@ struct ReconstructionPreview: View {
                 Text(String(format: "原图基线 平均绝对误差 %.5f · 结构相似度 %.5f；透明通道平均绝对误差 %.5f",
                     result.baselineMetrics.mae, result.baselineMetrics.ssim, result.alphaMAE))
                     .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                if mode == 3 {
-                    Text("颜色与透明度平均绝对误差 固定色标：黑色零差异，红→黄→白表示更大差异，不自动放大。")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
                 Text("指标覆盖整张图片；可随时打开图片对比检查局部差别。").font(.caption).foregroundStyle(.secondary)
             } else {
                 Text(title).font(.headline)

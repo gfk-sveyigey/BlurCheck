@@ -5,9 +5,12 @@ import CoreGraphics
 /// buffers. Point metrics use the same sRGB RGBA bytes as reconstruction evaluation.
 enum ResidualProbeSampler {
     static func sample(point: ResidualProbePoint, original: CGImage, actual: CGImage,
-                       result: ReconstructionResult) throws -> ResidualProbeSample {
+                       result: ReconstructionResult, displayedMap: DifferenceMap? = nil) throws -> ResidualProbeSample {
         try Task.checkCancellation()
         let x = point.x, y = point.y
+        let map = displayedMap ?? result.residual
+        guard map.width == result.residual.width, map.height == result.residual.height,
+              map.values.count == map.width * map.height else { throw DifferenceError.invalidRaster }
         guard x >= 0, y >= 0, x < result.residual.width, y < result.residual.height,
               original.width == actual.width, original.height == actual.height,
               original.width == result.image.width, original.height == result.image.height else {
@@ -41,6 +44,13 @@ enum ResidualProbeSampler {
             }
             localRGBA += rgba; maximum = max(maximum, rgba)
         }
+        var displayedSum: Float = 0, displayedMax: Float = 0
+        for row in Int(rect.minY)..<Int(rect.maxY) {
+            for column in Int(rect.minX)..<Int(rect.maxX) {
+                let value = map.values[row * map.width + column]
+                displayedSum += value; displayedMax = max(displayedMax, value)
+            }
+        }
         let count = Float(a.width * a.height)
         let normalized = CGPoint(x: (CGFloat(x) + 0.5) / CGFloat(actual.width), y: (CGFloat(y) + 0.5) / CGFloat(actual.height))
         let layers = result.layers.enumerated().compactMap { index, layer -> String? in
@@ -49,7 +59,8 @@ enum ResidualProbeSampler {
             return "图层 \(index + 1)：" + layer.steps.map { $0.kind.title }.joined(separator: " → ") + String(format: "（不透明度 %.3f）", layer.opacity)
         }
         return ResidualProbeSample(point: point, original: o.rgba, actual: actualPixel, reconstructed: reconstructedPixel,
-            rgbaMAE: result.residual.values[y * result.residual.width + x], rgbMAE: mae, rgbMSE: mse,
+            displayedValue: map.values[y * map.width + x], localDisplayedMean: displayedSum / count,
+            localDisplayedMaximum: displayedMax, rgbaMAE: result.residual.values[y * result.residual.width + x], rgbMAE: mae, rgbMSE: mse,
             localRGBMAE: localMAE / count, localRGBMSE: localMSE / count, localRGBAMAE: localRGBA / count,
             localMaximum: maximum, localWidth: a.width, localHeight: a.height, baselineRGBMAE: baseline, layers: layers)
     }

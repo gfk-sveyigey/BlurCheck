@@ -11,6 +11,9 @@ struct ResidualProbeSample: Sendable {
     let original: [UInt8]
     let actual: [UInt8]
     let reconstructed: [UInt8]
+    let displayedValue: Float
+    let localDisplayedMean: Float
+    let localDisplayedMaximum: Float
     let rgbaMAE: Float
     let rgbMAE: Float
     let rgbMSE: Float

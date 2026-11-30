@@ -50,7 +50,7 @@ BlurCheckTests/                  # XCTest
 
 ## GitHub Actions 验证
 
-`.github/workflows/ios.yml` 在 push、PR 或手动触发时使用 `macos-26` + Xcode 26.6，仅执行工程结构检查、项目配置检查及Release 配置的 iPhone 真机目标无签名编译，并打包 `BlurCheck-unsigned.ipa`。在对应 Actions 运行页面的 Artifacts 下载 `BlurCheck-unsigned-<运行编号>`，解压可得 IPA 和 SHA256 校验文件；产物及编译日志保留 14 天。无签名 IPA 需要另行签名后才能安装到真机。不启动模拟器、不运行 XCTest、不安装 App 或截图。XCTest 保留在工程中，可在本地按需运行。
+`.github/workflows/ios.yml` 在 push、PR 或手动触发时使用 `macos-26` + Xcode 26.6，仅执行工程结构检查、项目配置检查及 Release 配置的 iPhone 真机目标无签名编译，并打包 `BlurCheck-unsigned.ipa`。在对应 Actions 运行页面的 Artifacts 下载 `BlurCheck-unsigned-<运行编号>`，解压后仅包含 IPA，工件保留 14 天；编译日志直接在 Actions 步骤中查看，不单独上传。无签名 IPA 需要另行签名后才能安装到真机。不启动模拟器、不运行 XCTest、不安装 App 或截图。XCTest 保留在工程中，可在本地按需运行。
 
 ## 构建与测试
 

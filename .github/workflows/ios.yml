@@ -50,21 +50,10 @@ jobs:
           cd build
           /usr/bin/zip -qry BlurCheck-unsigned.ipa Payload
           /usr/bin/unzip -tq BlurCheck-unsigned.ipa
-          shasum -a 256 BlurCheck-unsigned.ipa > SHA256.txt
       - name: Upload unsigned IPA
         uses: actions/upload-artifact@v4
         with:
           name: BlurCheck-unsigned-${{ github.run_number }}
-          path: |
-            build/BlurCheck-unsigned.ipa
-            build/SHA256.txt
+          path: build/BlurCheck-unsigned.ipa
           if-no-files-found: error
-          retention-days: 14
-      - name: Upload build log
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: BlurCheck-build-${{ github.run_number }}
-          path: build/build.log
-          if-no-files-found: warn
           retention-days: 14

@@ -16,6 +16,7 @@ enum ImageDecoder {
     }
 
     static func decode(_ data: Data) throws -> ImportedImage {
+        try Task.checkCancellation()
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
               CGImageSourceGetCount(source) == 1,
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
@@ -23,15 +24,18 @@ enum ImageDecoder {
               let height = properties[kCGImagePropertyPixelHeight] as? Int,
               width > 0, height > 0 else { throw DecodeError.invalidImage }
         guard width <= 24_000_000 / height else { throw DecodeError.unsupportedSize }
+        try AnalysisMemoryBudget.device.validate(width: width, height: height, bytesPerPixel: 16)
         let orientation = (properties[kCGImagePropertyOrientation] as? NSNumber)?.uint32Value ?? 1
         guard (1...8).contains(orientation),
               let cgImage = CGImageSourceCreateImageAtIndex(source, 0, nil),
               let sRGB = CGColorSpace(name: CGColorSpace.sRGB) else { throw DecodeError.invalidImage }
+        try Task.checkCancellation()
         let input = CIImage(cgImage: cgImage).oriented(forExifOrientation: Int32(orientation))
         let context = CIContext(options: [.workingColorSpace: sRGB, .cacheIntermediates: false])
         guard let normalized = context.createCGImage(input, from: input.extent, format: .RGBA8, colorSpace: sRGB) else {
             throw DecodeError.renderFailed
         }
+        try Task.checkCancellation()
         let alpha = cgImage.alphaInfo
         return ImportedImage(
             originalData: data,

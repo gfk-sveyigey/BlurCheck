@@ -17,3 +17,26 @@ scheme = ET.parse('BlurCheck.xcodeproj/xcshareddata/xcschemes/BlurCheck.xcscheme
 for reference in scheme.findall('.//BuildableReference'):
     assert reference.attrib['BlueprintIdentifier'] in references, 'Invalid scheme target'
 print(f'Project validation passed: {len(identifiers)} objects, {len(paths)} Swift sources, valid Scheme XML.')
+
+# Portable release checks. These deliberately do not claim Swift compilation.
+import plistlib
+import subprocess
+
+for root in ('BlurCheck/Core', 'BlurCheck/Detectors', 'BlurCheck/Models'):
+    for source in Path(root).rglob('*.swift'):
+        assert not re.search(r'^import SwiftUI\b', source.read_text(), re.M), f'UI dependency in algorithm layer: {source}'
+manifest_path = Path('BlurCheck/App/PrivacyInfo.xcprivacy')
+manifest = plistlib.loads(manifest_path.read_bytes())
+assert manifest['NSPrivacyTracking'] is False
+assert manifest['NSPrivacyCollectedDataTypes'] == []
+assert manifest['NSPrivacyTrackingDomains'] == []
+assert manifest['NSPrivacyAccessedAPITypes'] == []
+assert str(manifest_path) in project, 'Privacy manifest missing from project'
+assert 'files = (' in project, 'Missing build phases'
+assert re.fullmatch(r'\d+\.\d+\.\d+-alpha\.\d+\n?', Path('VERSION').read_text())
+for name in ('README.md', 'CONTRIBUTING.md', 'LICENSE', 'PRIVACY.md', 'docs/RELEASE_CHECKLIST.md'):
+    assert Path(name).is_file(), f'Missing release document: {name}'
+version = Path('VERSION').read_text().strip()
+assert Path(f'docs/releases/{version}.md').is_file(), 'Missing versioned release notes'
+count = sum(len(re.findall(r'^\s+func test\w+\(', p.read_text(), re.M)) for p in Path('BlurCheckTests').glob('*.swift'))
+print(f'Release static checks passed; {count} XCTest methods present (not executed).')

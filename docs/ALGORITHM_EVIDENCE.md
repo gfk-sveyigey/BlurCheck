@@ -1,0 +1,43 @@
+# Algorithm evidence and acceptance criteria
+
+核心目标是区域级效果逆向推断、参数估计与模拟验证。差异显示本身不是完成效果分析的证据。
+
+## Status vocabulary
+
+- **已实现、待验证**：存在真实输入驱动的模型代码、模拟器和测试，但未完成当前版本实际编译/测试。
+- **TODO 未实现**：缺少算法能力，不得显示成功结果、占位参数或虚构置信度。
+- **经验证**：必须指向同一候选提交的完整编译和测试证据；测试文件存在不算通过。
+
+当前四类 Detector 均为“已实现、待验证”。不能以本表宣称准确率、参数误差或 JPEG 鲁棒性已经达标。当前尚未运行完整 XCTest，详见 QUALITY_REPORT.md。
+
+## Current evidence matrix
+
+| Detector | 算法依据与参数估计 | Ground Truth 与测试入口 | 模拟与评价 | 弃权 |
+| --- | --- | --- | --- | --- |
+| Gaussian Blur | Gaussian 平滑导致纹理、边缘和高频衰减；粗网格和局部黄金分割搜索 Core Image radius | `EffectGroundTruth.gaussian`；`EffectDetectorTests.testKnownGaussianRadiiAndModelReconstruction`；`ReverseOptimizationTests.testOffGridGaussianAcrossContentsAndStrengths`、JPEG 案例 | `EffectRenderer` 在原图上下文应用 `CIGaussianBlur`；按实际模拟误差选择半径，非 RGB 差异直接换算半径 | 纹理/高频不足时无候选；多特征及残差不满足时无支持候选，ReverseEngine 返回 Unknown；与 Alpha 等解释接近时保留歧义 |
+| Solid Mask | 不透明填充的颜色聚集、纹理/边缘/高频下降；均值、中位数种子及 RGB 坐标优化 | `EffectGroundTruth.overlay(alpha: 1)`；黑/白/彩色测试与压缩颜色测试 | 真实颜色填充，比较全套残差 | 特征或残差不符则不确认；平坦原图无法唯一识别，返回 Unknown |
+| Alpha Mask | `P[c]=(1-alpha)O[c]+alpha*C[c]`，共享 RGB 斜率回归、颜色反解、alpha 和颜色局部优化 | 独立 overlay 公式；不同颜色/alpha/内容/JPEG、非均匀 alpha 案例 | encoded sRGB source-over，比较模拟输出与 Processed | 回归退化、相关性不足、非均匀模型不符、透明输入或多指标不通过则不确认 |
+| Pixelation | 横纵周期边界与块内平坦性；整数块大小及二维网格偏移搜索 | `ReconstructionTests` 的独立块分组均值生成器；块大小/偏移/区域/JPEG 测试 | 全图网格对齐的块均值模拟；最多 16 个真实模拟候选 | 周期证据不足、超出网格模型或残差不通过则不确认 |
+
+实现文件位于 `BlurCheck/Detectors/<Effect>/`。统一入口为 `Core/ReverseEngine/ReverseEngine.swift`，共同评价器为 `ModelEvaluator`。
+
+每个候选必须实际生成预测，再计算 MAE、MSE、SSIM/结构残差、边缘、颜色、纹理与 FFT 频带残差；不得用任一单指标直接宣布效果类型。颜色/透明度/半径/网格参数只来自真实搜索和拟合。搜索网格中的常量是候选种子，不是预设答案。
+
+Gaussian 的 Ground Truth 和生产模拟目前都基于 Core Image Gaussian API，生成器未调用生产模拟器，但二者并非跨实现的物理独立验证。测试可以验证搜索、裁剪/上下文和参数恢复行为，不能证明能匹配所有第三方 Gaussian 实现或它们的 sigma/radius 定义。mask Ground Truth 独立使用显式合成公式；Pixelation Ground Truth 独立分组计算。
+
+重建 `ReconstructionEngine.render` 不接收 Actual；只有评价阶段读取 Actual。拟合像素范围由实测变化辅助确定，但完整重建按显式几何执行，不允许把目标图像复制进重建来压低误差。
+
+## Explicit algorithm TODOs
+
+- TODO：执行当前版本完整 Ground Truth 测试与 Release 编译，先修复真实失败；目前任何“已验证识别能力”说法都缺证据。
+- TODO：增加独立离散 Gaussian 卷积和外部实现样本，明确各实现 radius/sigma、边缘、色彩空间差别，避免只验证同一 Core Image 模型。
+- TODO：真实照片、不同 JPEG/噪声/颜色变换下的独立测试集，以及数据驱动阈值验证。当前常量阈值只代表未校准工程判据。
+- TODO：真实域统计校准模型及有效性验证；现有分箱/PAV/Wilson 机制没有适用真实照片的训练结果，UI 必须显示未校准。
+- TODO：非均匀 alpha、羽化边界、透明像素合成、线性色彩空间等额外模型。当前明确限制或 Unknown，不用均匀模型冒充这些能力。
+- TODO：中心/其他采样 Pixelation、旋转/非整数网格。当前只有块均值方形整数网格模型。
+- TODO：复杂多效果参数联合优化和顺序推断。基础组合仅是用户指定的有序模拟，不是已推断叠加流程。
+- TODO：精确边界分割与几何配准。变化外接框不是精确处理 mask，也不代表效果类型。
+
+## Release acceptance
+
+准确性证据优先于 UI 完整度。发布/合并算法变更应提供同一提交的参数误差、分类/弃权、区域定位和重建误差报告，不得以漂亮热力图、低 RGB 差或能生成图片代替。不得删除/跳过已有失败测试或悄悄放宽阈值掩盖问题。

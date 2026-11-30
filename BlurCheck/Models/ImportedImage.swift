@@ -8,7 +8,7 @@ struct PixelSize: Equatable, Sendable, CustomStringConvertible {
 }
 
 /// The source bytes stay intact; normalized pixels are a separate representation.
-struct ImportedImage: Identifiable {
+struct ImportedImage: Identifiable, Sendable {
     let id = UUID()
     let originalData: Data
     let encodedSize: PixelSize

@@ -8,20 +8,20 @@ struct AnalysisRaster: Sendable {
     let rgba: [UInt8] // Premultiplied sRGB, RGBA, top-left origin.
 
     init(width: Int, height: Int, rgba: [UInt8]) throws {
-        guard width > 0, height > 0, width <= 4096, height <= 4096,
+        guard width > 0, height > 0, width <= Int.max / 4 / height,
               rgba.count == width * height * 4 else { throw DifferenceError.invalidRaster }
         self.width = width
         self.height = height
         self.rgba = rgba
     }
 
-    init(image: CGImage, maximumDimension: Int = 1024) throws {
-        guard (32...2048).contains(maximumDimension), let space = CGColorSpace(name: CGColorSpace.sRGB) else {
+    init(image: CGImage) throws {
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB) else {
             throw DifferenceError.invalidRaster
         }
-        let ratio = min(1, Double(maximumDimension) / Double(max(image.width, image.height)))
-        let width = max(1, Int((Double(image.width) * ratio).rounded()))
-        let height = max(1, Int((Double(image.height) * ratio).rounded()))
+        try Task.checkCancellation()
+        let width = image.width, height = image.height
+        try AnalysisMemoryBudget.device.validate(width: width, height: height, bytesPerPixel: 8)
         var bytes = [UInt8](repeating: 0, count: width * height * 4)
         let success = bytes.withUnsafeMutableBytes { storage -> Bool in
             guard let context = CGContext(data: storage.baseAddress, width: width, height: height,
@@ -36,6 +36,7 @@ struct AnalysisRaster: Sendable {
     }
 
     func reduced() throws -> AnalysisRaster {
+        try Task.checkCancellation()
         let w = max(1, (width + 1) / 2), h = max(1, (height + 1) / 2)
         var output = [UInt8](repeating: 0, count: w * h * 4)
         let status = rgba.withUnsafeBytes { source in
@@ -47,16 +48,21 @@ struct AnalysisRaster: Sendable {
                 return vImageScale_ARGB8888(&input, &result, nil, vImage_Flags(kvImageHighQualityResampling))
             }
         }
+        try Task.checkCancellation()
         guard status == kvImageNoError else { throw DifferenceError.invalidRaster }
         return try AnalysisRaster(width: w, height: h, rgba: output)
     }
 
-    var luminance: [Float] {
-        (0..<(width * height)).map { i in
+    func luminanceValues() throws -> [Float] {
+        var result = [Float](repeating: 0, count: width * height)
+        for i in result.indices {
+            if i % 4096 == 0 { try Task.checkCancellation() }
             let offset = i * 4
-            return (0.2126 * Float(rgba[offset]) + 0.7152 * Float(rgba[offset + 1]) + 0.0722 * Float(rgba[offset + 2])) / 255
+            result[i] = (0.2126 * Float(rgba[offset]) + 0.7152 * Float(rgba[offset + 1]) + 0.0722 * Float(rgba[offset + 2])) / 255
         }
+        return result
     }
+
 }
 
 enum DifferenceError: LocalizedError {

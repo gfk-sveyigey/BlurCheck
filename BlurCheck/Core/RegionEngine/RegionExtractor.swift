@@ -16,31 +16,42 @@ enum RegionExtractor {
 
     static func extract(_ map: DifferenceMap, sourceSize: PixelSize,
                         configuration: RegionConfiguration = RegionConfiguration()) throws -> [DetectedRegion] {
-        guard map.width > 0, map.height > 0, map.values.count == map.width * map.height,
+        guard map.width > 0, map.height > 0, map.width <= Int.max / map.height / 4, map.values.count == map.width * map.height,
+              sourceSize.width > 0, sourceSize.height > 0,
               configuration.threshold > 0, configuration.threshold <= 1,
               configuration.minimumArea > 0, configuration.mergeGap >= 0 else { throw DifferenceError.invalidRaster }
+        guard map.values.allSatisfy({ $0.isFinite && (0...1).contains($0) }) else { throw DifferenceError.invalidRaster }
         let w = map.width, h = map.height
         var visited = [Bool](repeating: false, count: w * h)
         var components: [Component] = []
         for start in map.values.indices {
             if start % 4096 == 0 { try Task.checkCancellation() }
             guard !visited[start], map.values[start] >= configuration.threshold else { continue }
-            visited[start] = true
-            var queue = [start], head = 0
+            var stack = [start]
             var component = Component(x0: start % w, y0: start / w, x1: start % w, y1: start / w, count: 0, sum: 0)
-            while head < queue.count {
-                if head % 4096 == 0 { try Task.checkCancellation() }
-                let i = queue[head]; head += 1
-                let x = i % w, y = i / w
-                component.x0 = min(component.x0, x); component.x1 = max(component.x1, x)
+            func eligible(_ x: Int, _ y: Int) -> Bool {
+                !visited[y * w + x] && map.values[y * w + x] >= configuration.threshold
+            }
+            while let seed = stack.popLast() {
+                try Task.checkCancellation()
+                let x = seed % w, y = seed / w
+                guard eligible(x, y) else { continue }
+                var left = x, right = x
+                while left > 0 && eligible(left - 1, y) { left -= 1 }
+                while right + 1 < w && eligible(right + 1, y) { right += 1 }
+                for column in left...right {
+                    let i = y * w + column
+                    visited[i] = true; component.count += 1; component.sum += map.values[i]
+                }
+                component.x0 = min(component.x0, left); component.x1 = max(component.x1, right)
                 component.y0 = min(component.y0, y); component.y1 = max(component.y1, y)
-                component.count += 1; component.sum += map.values[i]
-                for ny in max(0, y - 1)...min(h - 1, y + 1) {
-                    for nx in max(0, x - 1)...min(w - 1, x + 1) {
-                        let neighbor = ny * w + nx
-                        if !visited[neighbor], map.values[neighbor] >= configuration.threshold {
-                            visited[neighbor] = true; queue.append(neighbor)
-                        }
+                for neighborY in [y - 1, y + 1] where neighborY >= 0 && neighborY < h {
+                    var inRun = false
+                    for column in max(0, left - 1)...min(w - 1, right + 1) {
+                        if eligible(column, neighborY) {
+                            if !inRun { stack.append(neighborY * w + column) }
+                            inRun = true
+                        } else { inRun = false }
                     }
                 }
             }

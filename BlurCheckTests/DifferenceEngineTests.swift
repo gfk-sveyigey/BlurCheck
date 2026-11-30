@@ -137,6 +137,32 @@ final class DifferenceEngineTests: XCTestCase {
         }
     }
 
+    func testSSIMMatchesDirectWindowAtTileSeams() throws {
+        let a = try raster(width: 270, height: 12) { x, y in
+            let v = UInt8((x * 13 + y * 7) % 256); return (v, v, v, 255)
+        }
+        let b = try raster(width: 270, height: 12) { x, y in
+            let v = UInt8((x * 17 + y * 11) % 256); return (v, v, v, 255)
+        }
+        let maps = try TiledFeatureExtractor.extract(a, b)
+        let ga = try a.luminanceValues(), gb = try b.luminanceValues()
+        for (x, y) in [(0, 0), (255, 6), (256, 6), (269, 11)] {
+            var av = [Double](), bv = [Double]()
+            for yy in max(0, y - 3)..<min(12, y + 4) {
+                for xx in max(0, x - 3)..<min(270, x + 4) {
+                    av.append(Double(ga[yy * 270 + xx])); bv.append(Double(gb[yy * 270 + xx]))
+                }
+            }
+            let n = Double(av.count), ma = av.reduce(0, +) / n, mb = bv.reduce(0, +) / n
+            let va = av.reduce(0) { $0 + ($1 - ma) * ($1 - ma) } / n
+            let vb = bv.reduce(0) { $0 + ($1 - mb) * ($1 - mb) } / n
+            let covariance = zip(av, bv).reduce(0.0) { $0 + ($1.0 - ma) * ($1.1 - mb) } / n
+            let ssim = ((2 * ma * mb + 0.0001) * (2 * covariance + 0.0009)) /
+                ((ma * ma + mb * mb + 0.0001) * (va + vb + 0.0009))
+            XCTAssertEqual(maps.structural[y * 270 + x], Float((1 - ssim) / 2), accuracy: 0.00001)
+        }
+    }
+
     func testCancelledAnalysisStops() async throws {
         let a = try raster { _, _ in (0, 0, 0, 255) }
         let task = Task {

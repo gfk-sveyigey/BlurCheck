@@ -1,0 +1,89 @@
+name: Prepare draft prerelease
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prerelease:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: '26.6'
+      - name: Validate version and source
+        run: |
+          set -euo pipefail
+          python3 scripts/validate_project.py
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+          version = Path('VERSION').read_text().strip()
+          if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+-alpha\.[0-9]+', version):
+              raise SystemExit('Only explicitly versioned alpha prereleases are supported')
+          if not Path('docs/releases/' + version + '.md').is_file():
+              raise SystemExit('Missing release notes')
+          with open(os.environ['GITHUB_ENV'], 'a') as output:
+              output.write('RELEASE_VERSION=' + version + '\n')
+              output.write('APPLE_VERSION=' + version.split('-')[0] + '\n')
+          PY
+          if git rev-parse "refs/tags/v$RELEASE_VERSION" >/dev/null 2>&1; then
+            echo '::error::Release tag already exists; refusing overwrite'
+            exit 1
+          fi
+          plutil -lint BlurCheck.xcodeproj/project.pbxproj BlurCheck/App/PrivacyInfo.xcprivacy
+      - name: Run full XCTest suite
+        timeout-minutes: 25
+        run: bash scripts/test_ios.sh
+      - name: Build unsigned Release app and package IPA
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          xcodebuild -project BlurCheck.xcodeproj -scheme BlurCheck \
+            -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build/ReleaseDerivedData MARKETING_VERSION="$APPLE_VERSION" \
+            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+          APP=build/ReleaseDerivedData/Build/Products/Release-iphoneos/BlurCheck.app
+          test -d "$APP"
+          test -f "$APP/PrivacyInfo.xcprivacy"
+          mkdir -p build/Payload
+          cp -R "$APP" build/Payload/BlurCheck.app
+          cd build
+          /usr/bin/zip -qry "BlurCheck-$RELEASE_VERSION-unsigned.ipa" Payload
+          /usr/bin/unzip -tq "BlurCheck-$RELEASE_VERSION-unsigned.ipa"
+      - name: Upload only IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BlurCheck-${{ env.RELEASE_VERSION }}-unsigned
+          path: build/BlurCheck-*-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
+      - name: Create draft prerelease for this tested commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          version = os.environ['RELEASE_VERSION']
+          notes = Path('docs/releases/' + version + '.md').read_text()
+          start = notes.index('## Validation status')
+          end = notes.index('## Limitations and installation', start)
+          run_url = os.environ['GITHUB_SERVER_URL'] + '/' + os.environ['GITHUB_REPOSITORY'] + '/actions/runs/' + os.environ['GITHUB_RUN_ID']
+          section = '## Validation status\n\nFull XCTest and unsigned Release build succeeded for commit `' + os.environ['GITHUB_SHA'] + '`.\n\nCI: ' + run_url + '\n\nDevice signing, physical-device memory/performance and manual acceptance still require maintainer verification.\n\n'
+          Path('build/ReleaseNotes.md').write_text(notes[:start] + section + notes[end:])
+          PY
+          gh release create "v$RELEASE_VERSION" "build/BlurCheck-$RELEASE_VERSION-unsigned.ipa" \
+            --target "$GITHUB_SHA" --title "BlurCheck $RELEASE_VERSION" --draft --prerelease \
+            --notes-file build/ReleaseNotes.md

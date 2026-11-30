@@ -26,7 +26,14 @@ jobs:
         run: |
           python3 scripts/validate_project.py
           plutil -lint BlurCheck.xcodeproj/project.pbxproj
+          plutil -lint BlurCheck/App/PrivacyInfo.xcprivacy
           xcodebuild -version
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          with open(os.environ['GITHUB_ENV'], 'a') as output:
+              output.write('APPLE_VERSION=' + Path('VERSION').read_text().strip().split('-')[0] + '\n')
+          PY
       - name: Build unsigned iPhone app
         shell: bash
         run: |
@@ -35,7 +42,7 @@ jobs:
           xcodebuild -project BlurCheck.xcodeproj -scheme BlurCheck \
             -sdk iphoneos -configuration Release -destination 'generic/platform=iOS' \
             -derivedDataPath build/DerivedData \
-            MARKETING_VERSION=0.1.0 CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            MARKETING_VERSION="$APPLE_VERSION" CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build \
             2>&1 | tee build/build.log
       - name: Package unsigned IPA
@@ -44,6 +51,7 @@ jobs:
           set -euo pipefail
           APP="build/DerivedData/Build/Products/Release-iphoneos/BlurCheck.app"
           test -d "$APP"
+          test -f "$APP/PrivacyInfo.xcprivacy"
           plutil -lint "$APP/Info.plist"
           mkdir -p build/Payload
           cp -R "$APP" build/Payload/BlurCheck.app

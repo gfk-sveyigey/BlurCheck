@@ -1,4 +1,4 @@
-name: iOS XCTest (opt-in)
+name: iOS XCTest (explicit request)
 
 on:
   workflow_dispatch:
@@ -13,35 +13,14 @@ concurrency:
 
 jobs:
   test:
-    # Explicit test request only; routine pushes still only build/package the IPA.
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[run-tests]')
     runs-on: macos-26
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: maxim-lobanov/setup-xcode@v1
         with:
           xcode-version: '26.6'
-      - name: Select iPhone Simulator
-        run: |
-          xcrun simctl list devices available --json > /tmp/blurcheck-devices.json
-          python3 - <<'PY'
-          import json, os
-          with open('/tmp/blurcheck-devices.json') as source:
-              groups = json.load(source)['devices']
-          candidates = [d for runtime, devices in groups.items() if '.iOS-' in runtime
-                        for d in devices if d['isAvailable'] and d['name'].startswith('iPhone')]
-          if not candidates:
-              raise SystemExit('No available iPhone Simulator')
-          with open(os.environ['GITHUB_ENV'], 'a') as output:
-              output.write('BLURCHECK_SIMULATOR=' + candidates[0]['udid'] + '\n')
-          print(candidates[0]['name'])
-          PY
-      - name: Run XCTest
-        run: |
-          set -euo pipefail
-          python3 scripts/validate_project.py
-          xcodebuild -project BlurCheck.xcodeproj -scheme BlurCheck \
-            -destination "platform=iOS Simulator,id=$BLURCHECK_SIMULATOR" \
-            -parallel-testing-enabled NO -derivedDataPath build/TestDerivedData \
-            CODE_SIGNING_ALLOWED=NO test
+      - name: Compile and run all XCTest suites
+        timeout-minutes: 25
+        run: bash scripts/test_ios.sh

@@ -11,11 +11,11 @@ struct DifferenceMap: Sendable {
 struct DetectedRegion: Identifiable, Sendable {
     let id = UUID()
     let pixelBounds: CGRect
-    let changedPixelCount: Int // In the analysis raster, not full-resolution pixels.
+    let changedPixelCount: Int // Number of above-threshold pixels in the analysis raster.
     let meanDifference: Float // Uncalibrated feature magnitude; never confidence.
 }
 
-struct DifferenceResult {
+struct DifferenceResult: Sendable {
     let sourceSize: PixelSize
     let pixel: DifferenceMap
     let edge: DifferenceMap
@@ -29,16 +29,18 @@ struct DifferenceResult {
 struct ManualSelection: Identifiable, Equatable, Sendable {
     let id: UUID
     var vertices: [CGPoint]
-    init(id: UUID = UUID(), vertices: [CGPoint]) {
+    var isRectangle: Bool
+    init(id: UUID = UUID(), vertices: [CGPoint], isRectangle: Bool = false) {
         self.id = id
         self.vertices = vertices
+        self.isRectangle = isRectangle
     }
 
     static func rectangle(from a: CGPoint, to b: CGPoint) -> ManualSelection {
         let x0 = min(a.x, b.x), x1 = max(a.x, b.x)
         let y0 = min(a.y, b.y), y1 = max(a.y, b.y)
         return ManualSelection(vertices: [CGPoint(x: x0, y: y0), CGPoint(x: x1, y: y0),
-                                          CGPoint(x: x1, y: y1), CGPoint(x: x0, y: y1)])
+                                          CGPoint(x: x1, y: y1), CGPoint(x: x0, y: y1)], isRectangle: true)
     }
 
     var isValid: Bool {
@@ -53,6 +55,11 @@ struct ManualSelection: Identifiable, Equatable, Sendable {
 
     func contains(_ point: CGPoint) -> Bool {
         guard isValid else { return false }
+        return containsValidated(point)
+    }
+
+    /// Caller must validate the polygon once before a raster loop.
+    func containsValidated(_ point: CGPoint) -> Bool {
         var inside = false
         var j = vertices.count - 1
         for i in vertices.indices {

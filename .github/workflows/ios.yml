@@ -1,0 +1,89 @@
+name: iOS build and test
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode 26
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: '26'
+      - name: Validate project
+        run: |
+          python3 scripts/validate_project.py
+          plutil -lint BlurCheck.xcodeproj/project.pbxproj
+          xcodebuild -version
+      - name: Build simulator app
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          xcodebuild -project BlurCheck.xcodeproj -scheme BlurCheck \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/DerivedData CODE_SIGNING_ALLOWED=NO build \
+            2>&1 | tee build/build.log
+      - name: Select available iPhone simulator
+        id: simulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcrun simctl list devices available --json > build/devices.json
+          python3 - <<'PY'
+          import json, os
+          with open('build/devices.json') as source:
+              devices = json.load(source)['devices']
+          candidates = [device for runtime, group in devices.items() if '.iOS-' in runtime
+                        for device in group if device['isAvailable'] and device['name'].startswith('iPhone')]
+          if not candidates:
+              raise SystemExit('No available iPhone simulator')
+          device = candidates[0]
+          print('Selected:', device['name'], device['udid'])
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              output.write('udid=' + device['udid'] + '\n')
+          PY
+      - name: Run XCTest
+        shell: bash
+        env:
+          SIMULATOR_UDID: ${{ steps.simulator.outputs.udid }}
+        run: |
+          set -euo pipefail
+          xcodebuild -project BlurCheck.xcodeproj -scheme BlurCheck \
+            -destination "platform=iOS Simulator,id=$SIMULATOR_UDID" \
+            -derivedDataPath build/DerivedData -resultBundlePath build/Tests.xcresult \
+            CODE_SIGNING_ALLOWED=NO test 2>&1 | tee build/test.log
+      - name: Simulator launch smoke test
+        shell: bash
+        env:
+          SIMULATOR_UDID: ${{ steps.simulator.outputs.udid }}
+        run: |
+          set -euo pipefail
+          xcrun simctl bootstatus "$SIMULATOR_UDID" -b
+          xcrun simctl install "$SIMULATOR_UDID" build/DerivedData/Build/Products/Debug-iphonesimulator/BlurCheck.app
+          xcrun simctl launch "$SIMULATOR_UDID" org.blurcheck.app | tee build/launch.log
+          xcrun simctl io "$SIMULATOR_UDID" screenshot build/launch.png
+      - name: Upload validation results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: BlurCheck-validation-${{ github.run_number }}
+          path: |
+            build/*.log
+            build/*.png
+            build/devices.json
+            build/Tests.xcresult
+          if-no-files-found: warn
+          retention-days: 14

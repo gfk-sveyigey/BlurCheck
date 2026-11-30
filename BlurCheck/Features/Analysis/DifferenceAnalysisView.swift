@@ -128,10 +128,16 @@ struct DifferenceAnalysisView: View {
 
     private var reconstructionAnalyses: [RegionEffectAnalysis] {
         if !model.effectResults.isEmpty { return model.effectResults }
-        let region = EffectRegion(bounds: CGRect(x: 0, y: 0, width: original.pixelSize.width, height: original.pixelSize.height))
-        return [RegionEffectAnalysis(region: region, conclusion: .unknown,
-            candidates: [], reason: "尚未进行自动效果分析；这是供手动重建的整图区域，不代表任何识别结果。",
-            evaluatedPixels: 0)]
+        let size = original.pixelSize
+        let regions: [EffectRegion] = selections.isEmpty
+            ? [EffectRegion(bounds: CGRect(x: 0, y: 0, width: size.width, height: size.height))]
+            : selections.map { EffectRegion(id: $0.id, bounds: $0.pixelBounds(in: size), selection: $0) }
+        return regions.map { region in
+            var analysis = RegionEffectAnalysis(region: region, conclusion: .unknown,
+                candidates: [], reason: "手动重建区域，尚未进行效果分析。", evaluatedPixels: 0)
+            analysis.isManualReconstructionRegion = true
+            return analysis
+        }
     }
 
     private func analyzeEffects() {

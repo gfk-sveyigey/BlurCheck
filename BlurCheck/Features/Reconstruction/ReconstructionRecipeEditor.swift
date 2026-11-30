@@ -12,7 +12,7 @@ struct ReconstructionRecipeEditor: View {
         VStack(alignment: .leading, spacing: 14) {
             ForEach(Array(analyses.enumerated()), id: \.element.id) { regionIndex, analysis in
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("区域 \(regionIndex + 1) · \(analysis.conclusion.description)").font(.headline)
+                    Text(analysis.isManualReconstructionRegion ? "手动区域 \(regionIndex + 1)" : "区域 \(regionIndex + 1) · \(analysis.conclusion.description)").font(.headline)
                     let layers = recipes[analysis.id] ?? []
                     ForEach(Array(layers.enumerated()), id: \.offset) { layerIndex, layer in
                         ReconstructionLayerEditor(number: layerIndex + 1,

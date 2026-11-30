@@ -139,6 +139,7 @@ struct RegionEffectAnalysis: Identifiable, Sendable {
     let candidates: [EffectCandidate]
     let reason: String
     let evaluatedPixels: Int
+    var isManualReconstructionRegion = false
     var calibration: CalibrationEstimate? = nil
     var jointSearch: JointSearchReport? = nil
 }

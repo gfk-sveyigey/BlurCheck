@@ -13,6 +13,10 @@ struct ComparisonView: View {
                     Text("双图").tag(0)
                     Text("滑动").tag(1)
                 }.pickerStyle(.segmented)
+                NavigationLink {
+                    DifferenceAnalysisView(original: original, processed: processed)
+                } label: { Label("差异分析与选区", systemImage: "viewfinder") }
+                    .buttonStyle(.borderedProminent)
                 Text(original.pixelSize.description).font(.caption.monospacedDigit())
                 if mode == 0 {
                     labeledImage(original, label: "Before · Original")

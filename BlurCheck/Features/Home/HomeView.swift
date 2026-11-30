@@ -11,7 +11,7 @@ struct HomeView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     Text("图像效果逆向分析").font(.title2.bold())
-                    Text("所有图片仅在本机处理。第一阶段提供图片导入与对比，尚未提供效果识别。")
+                    Text("所有图片仅在本机处理。支持差异定位和手动选区，尚未提供效果识别。")
                         .foregroundStyle(.secondary)
                     ImageImportCard(title: "Original · 原始图片", image: model.original, selection: $originalSelection)
                     ImageImportCard(title: "Processed · 处理图片", image: model.processed, selection: $processedSelection)

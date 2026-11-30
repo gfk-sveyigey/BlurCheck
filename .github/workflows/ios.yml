@@ -1,4 +1,4 @@
-name: iOS build
+name: iOS build and package
 
 on:
   push:
@@ -27,15 +27,39 @@ jobs:
           python3 scripts/validate_project.py
           plutil -lint BlurCheck.xcodeproj/project.pbxproj
           xcodebuild -version
-      - name: Build simulator app
+      - name: Build unsigned iPhone app
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p build
           xcodebuild -project BlurCheck.xcodeproj -scheme BlurCheck \
-            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath build/DerivedData CODE_SIGNING_ALLOWED=NO build \
+            -sdk iphoneos -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DerivedData \
+            MARKETING_VERSION=0.1.0 CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build \
             2>&1 | tee build/build.log
+      - name: Package unsigned IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP="build/DerivedData/Build/Products/Release-iphoneos/BlurCheck.app"
+          test -d "$APP"
+          plutil -lint "$APP/Info.plist"
+          mkdir -p build/Payload
+          cp -R "$APP" build/Payload/BlurCheck.app
+          cd build
+          /usr/bin/zip -qry BlurCheck-unsigned.ipa Payload
+          /usr/bin/unzip -tq BlurCheck-unsigned.ipa
+          shasum -a 256 BlurCheck-unsigned.ipa > SHA256.txt
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: BlurCheck-unsigned-${{ github.run_number }}
+          path: |
+            build/BlurCheck-unsigned.ipa
+            build/SHA256.txt
+          if-no-files-found: error
+          retention-days: 14
       - name: Upload build log
         if: always()
         uses: actions/upload-artifact@v4

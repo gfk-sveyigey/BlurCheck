@@ -11,7 +11,7 @@ struct ReverseSearchConfiguration: Sendable {
     var smallDifferencePolicy = SmallDifferencePolicy.ignore
 
     var signature: String {
-        "reverse-v12-curves|effects=\(enabledEffects.map(\.rawValue).sorted().joined(separator: ","))|metrics-v1|support-geometry-v2|radius=\(gaussianRadius.lowerBound):\(gaussianRadius.upperBound)|alpha=\(alpha.lowerBound):\(alpha.upperBound)|iterations=\(scalarIterations)|color=\(optimizeColor)|blocks=\(pixelationBlocks.lowerBound):\(pixelationBlocks.upperBound)|smallDiff=\(smallDifferencePolicy.rawValue)|\(joint.signature)"
+        "reverse-v13-robust-alpha|effects=\(enabledEffects.map(\.rawValue).sorted().joined(separator: ","))|metrics-v1|support-geometry-v2|radius=\(gaussianRadius.lowerBound):\(gaussianRadius.upperBound)|alpha=\(alpha.lowerBound):\(alpha.upperBound)|iterations=\(scalarIterations)|color=\(optimizeColor)|blocks=\(pixelationBlocks.lowerBound):\(pixelationBlocks.upperBound)|smallDiff=\(smallDifferencePolicy.rawValue)|\(joint.signature)"
     }
     var isValid: Bool {
         !enabledEffects.isEmpty && joint.isValid && pixelationBlocks.lowerBound >= 2 && pixelationBlocks.upperBound <= 128 &&

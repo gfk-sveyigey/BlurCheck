@@ -109,6 +109,10 @@ enum JointHypotheses {
     /// The optimizer accepts it only after re-rendering/scoring the entire chain.
     static func overlayProposal(prefix: AnalysisRaster, input: DetectorInput, support: [Bool],
                                 footprint: CGRect?, solid: Bool, limits: ClosedRange<Float>) throws -> EffectParameters? {
+        if !solid {
+            return try AlphaMaskEstimator.estimate(original: prefix, actual: input.observed,
+                support: support, limits: limits, footprint: footprint)?.parameters
+        }
         let w = input.original.width, h = input.original.height
         var ma = [Double](repeating: 0, count: 3), mb = ma, aa = 0.0, ab = 0.0, count = 0.0
         for y in 0..<h {

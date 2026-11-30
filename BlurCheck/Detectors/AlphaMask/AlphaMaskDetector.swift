@@ -6,43 +6,19 @@ struct AlphaMaskDetector: EffectDetector {
 
     func candidates(for input: DetectorInput) throws -> [EffectCandidate] {
         guard configuration.isValid else { throw DifferenceError.invalidRaster }
-        // Least squares: processed[c] = transmission * original[c] + intercept[c].
-        // A common slope across channels identifies a uniform alpha overlay.
-        let n = Double(input.sampleCount)
-        guard n >= 16, input.originalFeatures.variance > 0.00005 else { return [] }
-        let meanA = input.originalFeatures.mean.map(Double.init), meanB = input.processedFeatures.mean.map(Double.init)
-        var xx = 0.0, xy = 0.0, yy = 0.0
-        for i in input.support.indices where input.support[i] {
-            if i % 4096 == 0 { try Task.checkCancellation() }
-            for c in 0..<3 {
-                let a = Double(input.original.rgba[i * 4 + c]) / 255 - meanA[c]
-                let b = Double(input.processed.rgba[i * 4 + c]) / 255 - meanB[c]
-                xx += a * a; xy += a * b; yy += b * b
-            }
-        }
-        guard xx > 0.000001 else { return [] }
-        let transmission = xy / xx
-        let estimate = Float(1 - transmission)
-        // Near-opaque overlays cannot be robustly separated from an opaque mask.
-        guard estimate >= 0.02, estimate <= 0.985, transmission > 0 else { return [] }
-        let correlation = xy / max(0.00000001, sqrt(xx * yy))
-        var regressionResidual = 0.0
-        for i in input.support.indices where input.support[i] {
-            for c in 0..<3 {
-                let predicted = transmission * (Double(input.original.rgba[i * 4 + c]) / 255 - meanA[c]) + meanB[c]
-                regressionResidual += abs(predicted - Double(input.processed.rgba[i * 4 + c]) / 255) / (3 * n)
-            }
-        }
-        let textureRatio = input.processedFeatures.variance / max(0.000001, input.originalFeatures.variance)
-        let edgeRatio = input.processedFeatures.meanEdge / max(0.000001, input.originalFeatures.meanEdge)
-        let frequencyRatio = input.processedFeatures.highFrequency / max(0.00000001, input.originalFeatures.highFrequency)
-        let compatible = correlation > 0.90 && regressionResidual < 0.03 && textureRatio < 1.03 && edgeRatio < 1.03 && frequencyRatio < 1.1
+        guard let fit = try AlphaMaskEstimator.estimate(original: input.original, actual: input.observed,
+            support: input.support, limits: configuration.alpha),
+            case let .alpha(_, estimate) = fit.parameters else { return [] }
+        // Broad support is required: robust fitting must not explain a tiny subset
+        // of a mixed region and silently ignore everything else.
+        let compatible = fit.inlierFraction >= 0.85 && fit.robustError < 0.025 && fit.transmission >= 0.015
         let limits = configuration.alpha
         let search = CandidateSearch(input: input, evidence: [
-            String(format: "颜色通道共享斜率相关系数 %.4f；线性回归残差 %.5f", correlation, regressionResidual),
-            String(format: "纹理 / 边缘 / 高频保留比 %.3f / %.3f / %.3f", textureRatio, edgeRatio, frequencyRatio),
-            "均匀不透明度和颜色，在标准色域中逐层合成；回归初值、范围搜索与颜色通道优化。"
+            String(format: "有物理约束的稳健拟合：采样 %d，Huber 损失 %.6f，近似一致像素 %.1f%%", fit.sampleCount, fit.robustError, fit.inlierFraction * 100),
+            "按透明度投影求解有界预乘颜色，局部异常像素降权；最终全部选区像素参与多指标重建评价。",
+            "模型只描述均匀标准色域透明遮罩；模糊叠加由联合链使用实际前缀重新拟合，不把对比度降低直接认作透明度。"
         ], compatible: compatible)
+        try search.evaluate(fit.parameters)
         let alphaSeeds: [Float] = [limits.lowerBound, limits.upperBound, estimate,
                                   estimate - 0.05, estimate - 0.02, estimate + 0.02, estimate + 0.05]
         let alphas = Array(Set(alphaSeeds.map { min(limits.upperBound, max(limits.lowerBound, $0)) })).sorted()
@@ -60,7 +36,7 @@ struct AlphaMaskDetector: EffectDetector {
         }
         if configuration.optimizeColor { try search.refineColor() }
         return search.results(initialError: initial.residuals.combined,
-            description: "不透明度 \(limits.lowerBound)…\(limits.upperBound)；共享斜率种子 + 局部黄金分割；颜色通道优化。",
+            description: "不透明度 \(limits.lowerBound)…\(limits.upperBound)；有界稳健变量投影种子 + 局部黄金分割；颜色通道优化。",
             scalar: { if case let .alpha(_, alpha) = $0 { return alpha }; return nil }, bounds: limits)
     }
 }
